@@ -326,3 +326,15 @@ table.monthly-table td.ms-official, .ms-legend-item.ms-official { background: #e
   table.monthly-table thead { display: table-row-group; } /* 머리글 반복으로 두 장 되는 것 방지 */
   .monthly-legend { margin-top: 5px; font-size: 9.5px; }
 }
+
+/* 연차 대장 수동 추가 */
+.ledger-manual-form { background: #fff8ea !important; border: 1px dashed #d9bd85;
+  border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+.ledger-manual-form label { display: block; font-size: 12.5px; font-weight: 700;
+  color: #8a765c; margin: 6px 0 3px; }
+.ledger-manual-form input, .ledger-manual-form select { width: 100%; min-height: 42px; }
+.ledger-manual-form .row { margin-top: 10px; }
+.ledger-chip-manual { background: #e7f0e2; border-color: #b9d3ae; }
+.ledger-chip-del { border: none; background: transparent; color: #9c3a3a; font-weight: 800;
+  padding: 0 1px 0 5px; min-height: 0; font-size: 13px; line-height: 1; cursor: pointer; }
+@media print { .ledger-chip-del, .ledger-manual-form { display: none !important; } }
