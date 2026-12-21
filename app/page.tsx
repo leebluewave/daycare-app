@@ -409,7 +409,7 @@ function Auth({ done }: any) {
     <div style={{display:"flex",alignItems:"center",gap:6,justifyContent:"center"}}>
       <img src="/logo.png" alt="경찰 문장" style={{width:84,height:84,objectFit:"contain",flex:"none"}} />
       <h2 style={{margin:0,textAlign:"center"}}>충남경찰청어린이집 근태</h2>
-      <img src="/sprout-logo.png" alt="벼싹 로고" style={{width:56,height:56,objectFit:"contain",flex:"none",marginLeft:-6}} />
+      <img src="/sprout-logo.png" alt="벼싹 로고" style={{width:56,height:56,objectFit:"contain",flex:"none",marginLeft:3}} />
     </div>
     <label>이메일</label><input value={email} onChange={e=>setEmail(e.target.value)} />
     <label>비밀번호</label><input type="password" value={pw} onChange={e=>setPw(e.target.value)} />
