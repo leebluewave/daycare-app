@@ -162,3 +162,47 @@ export function OperationLog({ weekStart, data, settings, duty, employees }: any
     <p className="muted">미세먼지·초미세먼지 출처: {data.dustSource||"한국환경공단 에어코리아"}</p>
   </div>;
 }
+
+export function OperationLogDay({ date, data, settings, duty, employees }: any) {
+  const day = data.days?.[date] || {};
+  const dutyNames = (slot:string)=>duty.filter((x:any)=>x.work_date===date&&x.slot===slot)
+    .map((x:any)=>employees.find((e:Employee)=>e.id===x.employee_id)).filter(Boolean);
+  const classes: string[] = settings.class_names || [];
+  const sum = (k:string)=>classes.reduce((s,c)=>s+(Number(day.classes?.[c]?.[k])||0),0);
+  const row = (label:string, value:any, height?:number) =>
+    <tr><th style={{width:"28%",whiteSpace:"nowrap"}}>{label}</th>
+      <td className="l" style={height?{height}:{}}>{value}</td></tr>;
+  return <div>
+    <style>{`@media print { @page { size: A4 portrait; margin: 10mm; } }`}</style>
+    <div style={{display:"flex",justifyContent:"space-between"}}>
+      <h2>{settings.center_name} 운영일지</h2>
+      <table className="sheet" style={{width:160}}><tbody>
+        <tr><th rowSpan={2}>결재</th><th>담당</th><th>원장</th></tr><tr><td style={{height:44}}></td><td></td></tr>
+      </tbody></table>
+    </div>
+    <table className="sheet" style={{fontSize:12}}><tbody>
+      {row("일시", `${date} (${weekday(date)}요일)`)}
+      {row("입소 영유아 성명(반명)", data.enrolled||"")}
+      {row("퇴소 영유아 성명(반명)", data.withdrawn||"")}
+      {row("미세먼지 10:00", day.pm10_10||"")}
+      {row("초미세먼지 10:00", day.pm25_10||"")}
+      {row("미세먼지 16:00", day.pm10_16||"")}
+      {row("초미세먼지 16:00", day.pm25_16||"")}
+      {row("행사 및 특이사항", day.events||"", 72)}
+      {classes.map(c=>{const v=day.classes?.[c]||{};
+        return <tr key={c}><th style={{whiteSpace:"nowrap"}}>{c} 현원/결석/출석</th>
+          <td className="l">{v.present??""} / {v.absent??""} / {v.attend??""}</td></tr>;})}
+      {classes.length>0 && row("합계 현원/결석/출석", `${sum("present")} / ${sum("absent")} / ${sum("attend")}`)}
+      {row("영양관리", "급간식 운영일지 별도작성")}
+      {row("실습교사·자원봉사자", day.trainees||"", 40)}
+      {row("보육교직원 관리·회의", day.meeting||"", 56)}
+      {row("부모와의 협력", day.parents||"", 40)}
+      {row("방문자", day.visitors||"", 40)}
+      {row("오전 당직", dutyNames("morning").map((e:any)=>
+        <span key={e.id} style={{marginRight:12}}>{e.name}(인) <Stamp emp={e}/></span>))}
+      {row("오후 당직", dutyNames("afternoon").map((e:any)=>
+        <span key={e.id} style={{marginRight:12}}>{e.name}(인) <Stamp emp={e}/></span>))}
+    </tbody></table>
+    <p className="muted">미세먼지·초미세먼지 출처: {data.dustSource||"한국환경공단 에어코리아"}</p>
+  </div>;
+}

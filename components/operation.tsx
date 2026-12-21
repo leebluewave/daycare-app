@@ -2,20 +2,22 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { addDays, dustGrade, mondayOf, todayStr, weekday } from "@/lib/logic";
-import { OperationLog } from "./print";
+import { OperationLog, OperationLogDay, Stamp } from "./print";
 
 export default function Operation({ settings, employees, duty, setPrint }: any) {
+  const [mode, setMode] = useState<"week" | "day">("week");
   const [week, setWeek] = useState(mondayOf(todayStr()));
+  const [dayDate, setDayDate] = useState(todayStr());
   const [data, setData] = useState<any>({ days: {} });
   const [msg, setMsg] = useState("");
   const days = Array.from({ length: 6 }, (_, i) => addDays(week, i));
+  const visibleDays = mode === "day" ? [dayDate] : days;
+  const pickDay = (d: string) => { if (!d) return; setDayDate(d); setWeek(mondayOf(d)); };
 
   async function load(w = week) {
     const { data: row } = await supabase.from("operation_weeks").select("data").eq("week_start", w).maybeSingle();
     setData(row?.data || { days: {} });
   }
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [week]);
-
   async function autofill() {
     const { data: { session } } = await supabase.auth.getSession();
     const res = await fetch(`/api/airkorea?station=${encodeURIComponent(settings.airkorea_station)}`,
@@ -25,7 +27,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
     setData((prev: any) => {
       const next = structuredClone(prev); next.days = next.days || {};
       for (const [date, dust] of Object.entries<any>(json.days)) {
-        if (!days.includes(date)) continue;
+        if (date < week || date > addDays(week, 6)) continue;
         next.days[date] = next.days[date] || {};
         for (const [k, v] of Object.entries<any>(dust))
           if (!next.days[date][k] && !next.days[date][k + "_manual"])
@@ -36,7 +38,8 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
     });
     setMsg("에어코리아 값을 채웠어요. 저장을 눌러주세요 (최근 24시간 값만 자동)");
   }
-  useEffect(() => { autofill(); /* eslint-disable-next-line */ }, [week]);
+  useEffect(() => { load().then(() => autofill()); /* eslint-disable-next-line */ }, [week]);
+  useEffect(() => { if (mode === "day") autofill(); /* eslint-disable-next-line */ }, [mode]);
 
   const setDay = (d: string, k: string, v: any) => setData((p: any) => {
     const n = structuredClone(p); n.days = n.days || {}; n.days[d] = n.days[d] || {};
@@ -57,12 +60,26 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
   return <div>
     <div className="card">
       <div className="row">
-        <button onClick={() => setWeek(addDays(week, -7))}>← 지난주</button>
-        <b>{days[0]} ~ {days[5]}</b>
-        <button onClick={() => setWeek(addDays(week, 7))}>다음주 →</button>
+        <button className={mode === "week" ? "sel" : ""} onClick={() => setMode("week")}>주간 보기</button>
+        <button className={mode === "day" ? "sel" : ""} onClick={() => { setMode("day"); pickDay(dayDate); }}>하루씩 보기</button>
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        {mode === "week" ? <>
+          <button onClick={() => setWeek(addDays(week, -7))}>← 지난주</button>
+          <b>{days[0]} ~ {days[5]}</b>
+          <button onClick={() => setWeek(addDays(week, 7))}>다음주 →</button>
+        </> : <>
+          <button onClick={() => pickDay(addDays(dayDate, -1))}>← 전날</button>
+          <input type="date" style={{ width: 170 }} value={dayDate} onChange={e => pickDay(e.target.value)} />
+          <button onClick={() => pickDay(addDays(dayDate, 1))}>다음날 →</button>
+          {dayDate !== todayStr() && <button onClick={() => pickDay(todayStr())}>오늘로 돌아가기</button>}
+        </>}
         <button onClick={autofill}>미세먼지 불러오기</button>
         <button className="primary" onClick={save}>저장</button>
-        <button onClick={() => setPrint(<OperationLog weekStart={week} data={data} settings={settings} duty={duty} employees={employees} />)}>인쇄·PDF</button>
+        <button onClick={() => setPrint(mode === "day"
+          ? <OperationLogDay date={dayDate} data={data} settings={settings} duty={duty} employees={employees} />
+          : <OperationLog weekStart={week} data={data} settings={settings} duty={duty} employees={employees} />)}>
+          {mode === "day" ? "하루 인쇄·PDF" : "인쇄·PDF"}</button>
       </div>
       {msg && <p className="muted">{msg}</p>}
       <div className="grid2">
@@ -72,7 +89,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
           <input value={data.withdrawn || ""} onChange={e => setData({ ...data, withdrawn: e.target.value })} /></div>
       </div>
     </div>
-    {days.map(d => <div className="card" key={d}>
+    {visibleDays.map(d => <div className="card" key={d}>
       <h3>{d} ({weekday(d)})</h3>
       <div className="grid2">
         <div><label>미세먼지 10:00</label>{dustInput(d, "pm10_10", "pm10")}</div>
@@ -94,11 +111,22 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
           <input type="number" placeholder="출석" value={v.attend ?? ""} onChange={e => setCls("attend", e.target.value)} />
         </div></div>;
       })}
+      {(settings.class_names || []).length > 0 && <p className="muted">합계 현원/결석/출석: {
+        ["present","absent","attend"].map(k => (settings.class_names || [])
+          .reduce((s:number,c:string)=>s+(Number(data.days?.[d]?.classes?.[c]?.[k])||0),0)).join(" / ")}</p>}
+      <label>영양관리</label>
+      <p className="muted" style={{ margin: "4px 0" }}>급간식 운영일지 별도작성</p>
       {[["trainees","실습교사·자원봉사자"],["meeting","보육교직원 관리·회의"],["parents","부모와의 협력"],["visitors","방문자"]]
         .map(([k, label]) => <div key={k}><label>{label}</label>
           <input value={data.days?.[d]?.[k] || ""} onChange={e => setDay(d, k, e.target.value)} /></div>)}
-      <p className="muted">당직: {duty.filter((x:any)=>x.work_date===d)
-        .map((x:any)=>`${x.slot==="morning"?"오전":"오후"} ${employees.find((e:any)=>e.id===x.employee_id)?.name||""}`).join(", ") || "없음"}</p>
+      {(["morning","afternoon"] as const).map(slot => <div key={slot}>
+        <label>{slot === "morning" ? "오전 당직" : "오후 당직"}</label>
+        <div className="row">{duty.filter((x:any)=>x.work_date===d&&x.slot===slot)
+          .map((x:any)=>employees.find((e:any)=>e.id===x.employee_id)).filter(Boolean)
+          .map((e:any)=><span key={e.id}>{e.name}(인) <Stamp emp={e} /></span>)}
+          {duty.filter((x:any)=>x.work_date===d&&x.slot===slot).length === 0 &&
+            <span className="muted">없음</span>}</div>
+      </div>)}
     </div>)}
   </div>;
 }
