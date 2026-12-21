@@ -136,7 +136,13 @@ export default function Admin({ employees, settings, requests, reload }: any) {
         onChange={e=>setSet({...set,workday_hours:Number(e.target.value)})} />
       <h4>출장여비 금액 기준</h4>
       <div className="grid2">
-        {Object.entries(set.expense_rates||{}).map(([k,v])=><div key={k}><label>{k}</label>
+        {Object.entries(set.expense_rates||{}).map(([k,v])=><div key={k}><label>{({
+          localUnder4:"관내 4시간 미만", localOver4:"관내 4시간 이상",
+          dailyDirector:"일비 원장", dailyTeacher:"일비 보육교사", dailyOther:"일비 기타교직원",
+          mealDirector:"식비 원장", mealTeacher:"식비 보육교사", mealOther:"식비 기타교직원",
+          lodging:"숙박비", car50:"자가용 50km 이하", car90:"자가용 50~90km",
+          car130:"자가용 90~130km", carOver130:"자가용 130km 이상",
+        } as Record<string,string>)[k] || k}</label>
           <input type="number" value={v} onChange={e=>setSet({...set,expense_rates:{...set.expense_rates,[k]:Number(e.target.value)}})} /></div>)}
       </div>
       <button className="primary" onClick={saveSettings}>설정 저장</button>

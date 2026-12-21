@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS: Settings = {
   airkorea_station: "삽교읍",
   app_link: "",
   workday_hours: 8,
-  expense_rates: { localUnder4:10000, localOver4:20000, dailyDirector:20000,
+  expense_rates: { localUnder4:10000, localOver4:15000, dailyDirector:20000,
     dailyTeacher:15000, dailyOther:15000, mealDirector:8000, mealTeacher:7000,
     mealOther:7000, lodging:40000, car50:20000, car90:30000, car130:40000, carOver130:50000 },
 };

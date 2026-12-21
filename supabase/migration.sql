@@ -11,7 +11,7 @@ create table if not exists public.settings (
   airkorea_station text not null default '삽교읍',
   app_link text not null default '',
   workday_hours numeric not null default 8,
-  expense_rates jsonb not null default '{"localUnder4":10000,"localOver4":20000,"dailyDirector":20000,"dailyTeacher":15000,"dailyOther":15000,"mealDirector":8000,"mealTeacher":7000,"mealOther":7000,"lodging":40000,"car50":20000,"car90":30000,"car130":40000,"carOver130":50000}'::jsonb,
+  expense_rates jsonb not null default '{"localUnder4":10000,"localOver4":15000,"dailyDirector":20000,"dailyTeacher":15000,"dailyOther":15000,"mealDirector":8000,"mealTeacher":7000,"mealOther":7000,"lodging":40000,"car50":20000,"car90":30000,"car130":40000,"carOver130":50000}'::jsonb,
   updated_at timestamptz not null default now()
 );
 insert into public.settings (id) values (1) on conflict (id) do nothing;

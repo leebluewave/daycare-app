@@ -69,7 +69,7 @@ export function calcTrip(position: string, t: Record<string,any>, rates: Record<
   let transport=0, daily=0, meal=0, lodging=0;
   const km = Number(t.distanceKm||0);
   if (t.scope === "local") {
-    daily = t.hoursOver4 ? r("localOver4",20000) : r("localUnder4",10000);
+    daily = t.hoursOver4 ? r("localOver4",15000) : r("localUnder4",10000);
   } else {
     if (t.transportMode === "car") {
       transport = km<=50?r("car50",20000):km<90?r("car90",30000):km<130?r("car130",40000):r("carOver130",50000);
