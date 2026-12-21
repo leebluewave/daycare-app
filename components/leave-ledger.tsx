@@ -225,13 +225,13 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
       memo: manual.memo?.trim() || undefined, manual: true };
     const history = [...(r.period.history||[]), entry];
     if (await persistHistory(r, history, DEDUCT.has(manual.type) ? days : 0)) {
-      setMsg(`${r.emp.position} ${r.emp.name} ${HIST_LABEL[manual.type]} 수동으로 추가했어요`);
+      setMsg(`${r.emp.name} ${r.emp.position} ${HIST_LABEL[manual.type]} 수동으로 추가했어요`);
       setManual({ type:"annual", date:todayStr(), days:1, memo:"" });
       setManualFor(null);
     }
   }
   async function removeManual(r:any, entry:any) {
-    if (!confirm(`${r.emp.position} ${r.emp.name} ${HIST_LABEL[entry.type]||entry.type} ${entry.date} 수동 내역을 지울까요?`)) return;
+    if (!confirm(`${r.emp.name} ${r.emp.position} ${HIST_LABEL[entry.type]||entry.type} ${entry.date} 수동 내역을 지울까요?`)) return;
     const history = (r.period.history||[]).filter((h:any)=>h.id !== entry.id);
     const days = DEDUCT.has(entry.type) ? Number(entry.days ?? defaultDays(entry.type)) : 0;
     if (await persistHistory(r, history, -days)) setMsg("수동 내역을 지웠어요");
@@ -313,7 +313,7 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
         <button className="ledger-name-btn" onClick={()=>setOpenId(open?null:emp.id)}
           aria-expanded={open}>
           <span className="ledger-name-main">
-            <span className="muted">{emp.position}</span> <b>{emp.name}</b>
+            <b>{emp.name}</b> <span className="muted">{emp.position}</span>
             <span className="ledger-name-sub">발생 기간 {r.period_start||"-"} ~ {r.period_end||"-"}
               {r.carryIn<0 && <span className="ledger-carry"> · 마이너스 이월 {-r.carryIn}일 차감 반영</span>}
               {r.carryIn===0 && r.remain<0 && <span className="ledger-carry"> · 다음 기간 {-r.remain}일 차감 예정</span>}
@@ -369,7 +369,7 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
       </div>;
     })}</div>
     {edit && <div className="modal"><div>
-      <h3><span className="muted" style={{fontSize:"inherit",fontWeight:400}}>{edit.emp.position}</span> {edit.emp.name} 연차 기간 수정 (예외)</h3>
+      <h3>{edit.emp.name} <span className="muted" style={{fontSize:"inherit",fontWeight:400}}>{edit.emp.position}</span> 연차 기간 수정 (예외)</h3>
       <label>기간 시작</label>
       <input type="date" value={edit.period_start} onChange={e=>setEdit({...edit,period_start:e.target.value})} />
       <label>기간 종료</label>

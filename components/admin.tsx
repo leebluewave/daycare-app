@@ -46,7 +46,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   async function issue(emp: Employee) {
     const { data, error } = await supabase.rpc("issue_invite_code", { p_employee_id: emp.id });
     if (error) { setMsg(error.message); return; }
-    setInvite(`[${settings.center_name}] ${emp.position} ${emp.name} 선생님, 근태 앱 초대예요.\n`
+    setInvite(`[${settings.center_name}] ${emp.name} ${emp.position} 선생님, 근태 앱 초대예요.\n`
       + (settings.app_link ? `앱 링크: ${settings.app_link}\n` : "")
       + `링크를 열고 가입한 뒤 초대 코드 ${data} 를 입력해주세요. 코드는 한 번만 쓸 수 있어요.`);
     reload();
@@ -100,12 +100,12 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
 
     <div className="card"><h3>직원 목록 ({employees.length}명)</h3>
       {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
-        <span><span className="muted">{e.position}</span> <b>{e.name}</b> · 남은 연차 {remainingLeave(e, requests)}일
+        <span><b>{e.name}</b> <span className="muted">{e.position}</span> · 남은 연차 {remainingLeave(e, requests)}일
           {e.auth_user_id ? " · 가입 완료" : " · 미가입"}</span>
         <span className="row">
           <button onClick={()=>setForm({...e, work_start_date:e.work_start_date||""})}>수정</button>
           <button onClick={()=>issue(e)}>초대 코드 발급</button>
-          <button onClick={async()=>{ if(confirm(`${e.position} ${e.name} 직원을 지울까요? 기록도 함께 지워져요`)) {
+          <button onClick={async()=>{ if(confirm(`${e.name} ${e.position} 직원을 지울까요? 기록도 함께 지워져요`)) {
             const {error}=await supabase.from("employees").delete().eq("id",e.id);
             setMsg(error?error.message:"지웠어요"); reload(); }}}>삭제</button>
         </span></div>)}
@@ -120,7 +120,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       <label>최종 결재자 (한 명)</label>
       <select value={set.final_approver_id||""} onChange={e=>setSet({...set,final_approver_id:e.target.value||null})}>
         <option value="">아직 지정 안 함</option>
-        {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.position} {e.name}</option>)}
+        {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} {e.position}</option>)}
       </select>
       <label>반 이름 (쉼표로 구분)</label>
       <input value={(set.class_names||[]).join(",")} onChange={e=>setSet({...set,class_names:e.target.value.split(",").map(s=>s.trim()).filter(Boolean)})} />

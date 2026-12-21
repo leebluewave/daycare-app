@@ -151,7 +151,7 @@ export default function Home() {
     <header className="top">
       <button onClick={()=>setDrawer(true)} aria-label="메뉴">☰</button>
       <img src="/logo.png" alt="경찰 문장" />
-      <div><b>{settings.center_name}</b><div className="muted">{me.position} <b style={{color:"#4a3a28"}}>{me.name}</b> · 남은 연차 {remainingLeave(me, requests)}일</div></div>
+      <div><b>{settings.center_name}</b><div className="muted"><b style={{color:"#4a3a28"}}>{me.name}</b> {me.position} · 남은 연차 {remainingLeave(me, requests)}일</div></div>
       <button style={{marginLeft:"auto"}} onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button>
     </header>
     {loadError && <div className="card"><p className="err">{loadError}</p>
@@ -209,8 +209,8 @@ export default function Home() {
               const slots = duty.filter(d=>d.employee_id===e.id&&d.work_date===date).map(d=>d.slot);
               return <div key={e.id} className={`today-person${e.id===me.id?" is-me":""}`}>
                 <div className="today-who">
-                  <span className="today-pos">{e.position}</span>
                   <b>{e.name}</b>
+                  <span className="today-pos">{e.position}</span>
                   {slots.includes("morning") && <span className="duty-badge">오전당직</span>}
                   {slots.includes("afternoon") && <span className="duty-badge">오후당직</span>}
                 </div>
@@ -226,7 +226,7 @@ export default function Home() {
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
       </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
       {requests.map(r=><div className="card" key={r.id}>
-        <span className="muted">{empOf(r.employee_id)?.position}</span> <b>{empOf(r.employee_id)?.name}</b> {TYPE_LABEL[r.type]} · {r.start_date}~{r.end_date} ({r.days}일)
+        <b>{empOf(r.employee_id)?.name}</b> <span className="muted">{empOf(r.employee_id)?.position}</span> {TYPE_LABEL[r.type]} · {r.start_date}~{r.end_date} ({r.days}일)
         · {r.status==="pending"?"승인 대기":r.status==="approved"?"승인":r.status==="rejected"?"반려":"취소"}
         <div className="muted">{r.reason}{r.type==="trip"&&r.trip?.calc?` · 여비 합계 ${won(r.trip.calc.total)}`:""}</div>
         <div className="row">
@@ -378,7 +378,7 @@ function Mine({ me, priv, reload, setMsg }: any) {
     setMsg(error?error.message:"도장을 올렸어요"); reload();
   }
   return <div className="card"><h3>내 정보·도장</h3>
-    <p><span className="muted">{me.position}</span> <b>{me.name}</b> · 근무시작일 {me.work_start_date||"-"}</p>
+    <p><b>{me.name}</b> <span className="muted">{me.position}</span> · 근무시작일 {me.work_start_date||"-"}</p>
     <label>연락처 (휴가신청서 자동채움)</label><input value={contact} onChange={e=>setContact(e.target.value)} />
     <label>생년월일</label><input type="date" value={birth} onChange={e=>setBirth(e.target.value)} />
     <button className="primary" onClick={save}>저장</button>
