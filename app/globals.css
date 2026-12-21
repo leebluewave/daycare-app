@@ -15,8 +15,8 @@ html { background: #fff8ec !important; color-scheme: only light; }
 body { margin: 0; background: #fff8ec !important; color: #3d2c1e !important; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; border: 1px solid #e5d3b3; background: #fff !important; color: #3d2c1e; border-radius: 12px; padding: 10px 14px; min-height: 44px; }
-button.primary { background: #d99a2b; border-color: #d99a2b; color: #fff; font-weight: 700; }
-button.sel { background: #d99a2b; color: #fff; border-color: #d99a2b; font-weight: 700; }
+button.primary { background: #d99a2b !important; border-color: #d99a2b; color: #fff !important; font-weight: 700; }
+button.sel { background: #d99a2b !important; color: #fff !important; border-color: #b97e14; font-weight: 700; }
 button:disabled { opacity: .5; cursor: default; }
 input, select, textarea { width: 100%; padding: 10px; border: 1px solid #e5d3b3; border-radius: 10px; background: #fff !important; color: #3d2c1e !important; }
 label { display: block; font-size: 13px; color: #7a6547; margin: 10px 0 4px; }
@@ -32,7 +32,7 @@ header.top { display: flex; align-items: center; gap: 12px; }
 header.top img { width: 60px; height: 60px; object-fit: contain; border-radius: 14px; background: #fff8ec; }
 nav.bottom { position: fixed; left: 0; right: 0; bottom: 0; background: #fff !important; color: #3d2c1e; border-top: 1px solid #f0e2c8; display: flex; z-index: 20; }
 nav.bottom button { flex: 1; border: 0; border-radius: 0; background: #fff; font-size: 13px; padding: 12px 2px; }
-nav.bottom button.sel { background: #fff3d6; color: #9a6508; }
+nav.bottom button.sel { background: #fff3d6 !important; color: #9a6508 !important; font-weight: 700; }
 .drawer { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 30; }
 .drawer > div { background: #fff8ec !important; color: #3d2c1e; width: 240px; height: 100%; padding: 18px; }
 .drawer button { display: block; width: 100%; margin: 8px 0; text-align: left; }
