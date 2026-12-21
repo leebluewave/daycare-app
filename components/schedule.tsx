@@ -155,14 +155,29 @@ function FooterBox({ data, editable, onEdit }: any) {
 }
 
 export function SchedulePrint({ month, data }: any) {
-  return <div className="form-page sched-print-page">
+  const weeks = weeksOfMonth(month);
+  const col = (list: string[], start: number) => <div className="sched-print-col">
     <h2 className="sched-print-title">교사 근무시간 안내</h2>
-    <div className="sched-print-grid">
-      {weeksOfMonth(month).map((w, i) =>
-        <WeekTable key={w} month={month} monday={w} idx={i} data={data} print />)}
-    </div>
+    {list.map((w, i) =>
+      <WeekTable key={w} month={month} monday={w} idx={start + i} data={data} print />)}
     <FooterBox data={data} />
   </div>;
+  return <>
+    {/* 첫 장: 원래 양식처럼 1~2주 / 3~4주 2열, 열마다 당직순서·비고·로고 */}
+    <div className="form-page sched-print-page">
+      <div className="sched-print-grid">
+        {col(weeks.slice(0, 2), 0)}
+        {weeks.length > 2 && col(weeks.slice(2, 4), 2)}
+      </div>
+    </div>
+    {/* 두 번째 장: 5주부터, 당직순서·비고·로고와 함께 */}
+    {weeks.length > 4 && <div className="form-page sched-print-page sched-print-page2">
+      <div className="sched-print-grid">
+        {col(weeks.slice(4, 6), 4)}
+        {weeks.length > 6 && col(weeks.slice(6), 6)}
+      </div>
+    </div>}
+  </>;
 }
 
 export default function Schedule({ canEdit, setPrint }: any) {
