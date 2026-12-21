@@ -78,6 +78,12 @@ create table if not exists public.leave_requests (
   check (end_date >= start_date)
 );
 
+create table if not exists public.schedule_months (
+  month text primary key check (month ~ '^\d{4}-\d{2}$'),
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
 create table if not exists public.operation_weeks (
   week_start date primary key,
   data jsonb not null default '{}'::jsonb,
@@ -108,6 +114,7 @@ alter table public.attendance enable row level security;
 alter table public.duty_assignments enable row level security;
 alter table public.leave_requests enable row level security;
 alter table public.operation_weeks enable row level security;
+alter table public.schedule_months enable row level security;
 
 drop policy if exists settings_select on public.settings;
 create policy settings_select on public.settings for select to authenticated
@@ -275,3 +282,10 @@ grant execute on function public.issue_invite_code(uuid) to authenticated;
 grant execute on function public.redeem_invite_code(text) to authenticated;
 grant execute on function public.decide_request(uuid, boolean) to authenticated;
 grant execute on function public.cancel_request(uuid) to authenticated;
+
+drop policy if exists schedule_select on public.schedule_months;
+create policy schedule_select on public.schedule_months for select to authenticated
+  using (public.my_employee_id() is not null);
+drop policy if exists schedule_write on public.schedule_months;
+create policy schedule_write on public.schedule_months for all to authenticated
+  using (public.has_perm('staff')) with check (public.has_perm('staff'));

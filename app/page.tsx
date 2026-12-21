@@ -6,6 +6,7 @@ import { Employee, LeaveRequest, POSITIONS, Settings, TYPE_LABEL, addDays, calcT
 import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
 import Operation from "@/components/operation";
+import Schedule from "@/components/schedule";
 
 const LEAVE_TYPES = ["annual","am_half","pm_half","hourly","unpaid","family_event","sick","official","maternity","trip"];
 
@@ -232,6 +233,8 @@ export default function Home() {
       ? <Admin employees={employees} settings={settings} requests={requests} reload={load} />
       : <div className="card">관리자 권한이 없어요</div>)}
 
+    {tab === "schedule" && <Schedule canEdit={!!perm.staff} setPrint={setPrintNode} />}
+
     {tab === "mine" && <Mine me={me} priv={priv} reload={load} setMsg={setMsg} />}
 
     <nav className="bottom">
@@ -241,6 +244,7 @@ export default function Home() {
     {drawer && <div className="drawer" onClick={()=>setDrawer(false)}><div onClick={e=>e.stopPropagation()}>
       <h3>메뉴</h3>
       <button onClick={()=>{setTab("monthly");setDrawer(false);}}>월별 출근부</button>
+      <button onClick={()=>{setTab("schedule");setDrawer(false);}}>교사 근무시간 안내</button>
       <button onClick={()=>{setTab("mine");setDrawer(false);}}>내 정보·도장</button>
       <button onClick={()=>setDrawer(false)}>닫기</button>
     </div></div>}
