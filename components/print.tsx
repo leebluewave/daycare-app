@@ -50,8 +50,8 @@ return <div className="form-page">
 <span key={label} className="leave-kind">{label} ( {types.includes(req.type)? "○": "　"})</span>)}
 {extra && <span className="leave-kind">{extra}</span>}
 </td></tr>
-<tr><th style={blue}>휴가사유</th><td colSpan={5} style={{ height: 118}}>{req.reason}</td></tr>
-<tr><th style={blue}>인수인계</th><td colSpan={5} style={{ height: 118}}>{req.handover}</td></tr>
+<tr><th style={blue}>휴가사유</th><td colSpan={5} style={{ height: 150}}>{req.reason}</td></tr>
+<tr><th style={blue}>인수인계</th><td colSpan={5} style={{ height: 150}}>{req.handover}</td></tr>
 <tr><th style={blue}>휴가기간</th><td colSpan={5}>
 {fmtDate(req.start_date)} ~ {fmtDate(req.end_date)}
 {req.start_time? ` ${req.start_time}~${req.end_time}`: ""}　총 ( {req.days})일간
@@ -85,10 +85,10 @@ return <div className="form-page">
 <td colSpan={2}>{req.reason}</td><td><Stamp emp={emp} small /></td></tr>
 <tr><th colSpan={7} style={grayBand}>여비정산신청내역 및 출장복명내용</th></tr>
 <tr><th rowSpan={2}>출<br/>장<br/>복<br/>명<br/>서</th><th>일시 및 장소</th>
-<td colSpan={5} className="l" style={{ height: 52}}>
+<td colSpan={5} className="l" style={{ height: 64}}>
 {fmtDate(req.start_date)}({weekday(req.start_date)}){req.end_date!== req.start_date? ` ~ ${fmtDate(req.end_date)}(${weekday(req.end_date)})`: ""}
 {req.start_time? ` ${req.start_time}~`: ""}<br />{t.address || t.destination || ""}</td></tr>
-<tr><th>수행사항</th><td colSpan={5} className="l" style={{ height: 92}}>{t.report || req.handover || ""}</td></tr>
+<tr><th>수행사항</th><td colSpan={5} className="l" style={{ height: 130}}>{t.report || req.handover || ""}</td></tr>
 <tr><th rowSpan={6}><u>운 임</u></th><th><u>일 자</u></th><th><u>교통편</u></th><th><u>출발지</u></th>
 <th><u>도착지</u></th><th><u>등 급</u></th><th><u>금 액</u></th></tr>
 {amounts.map(([label, amt], i) =>

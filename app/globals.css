@@ -51,9 +51,13 @@ table.sheet td.l, table.sheet th.l { text-align: left; }
   body > *:not(.print-area), .screen, nav.bottom, .drawer, .modal, header.top { display: none !important; }
   .print-area { display: block !important; position: static !important; color: #000 !important; background: #fff !important; }
   .print-area * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .form-page { padding: 10mm 12mm; page-break-inside: avoid; break-inside: avoid; }
+  /* 양식이 A4 한 장을 꽉 채우게: 페이지 높이만큼 늘리고 표가 남은 높이를 차지 */
+  .form-page { padding: 10mm 12mm; height: 100vh; display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid; }
+  .form-page > table.sheet { flex: 1 1 auto; }
   .form-page.op-week { padding: 7mm 8mm; }
-  .sched-print-page { padding: 9mm; }
+  .sched-print-page { padding: 8mm 9mm; }
+  .sched-print-grid { flex: 1 1 auto; grid-auto-rows: 1fr; }
+  .sched-print-grid > table.sched-print { height: 100%; }
   /* 여백은 양식 안쪽 패딩으로 주고 @page 여백은 0으로 해 브라우저 머리글/바닥글이 찍힐 자리를 없앤다 */
   @page { margin: 0; }
 }
@@ -117,8 +121,13 @@ table.sched-footer-note th { background: #f6dcd6 !important; width: 12%; white-s
 .sched-logo b { font-size: 17px; }
 .sched-print-title { text-align: center; font-size: 24px; margin: 4px 0 12px; color: #000; }
 .sched-print-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
-table.sched-print { font-size: 10.5px; }
-table.sched-print th, table.sched-print td { height: 19px; padding: 2px 1px; }
+table.sched-print { font-size: 8.5px; }
+table.sched-print th, table.sched-print td { height: 13px; padding: 1px; }
+.sched-print-page .sched-footer-duty { font-size: 10px; padding: 5px 8px; line-height: 1.4; }
+.sched-print-page table.sched-footer-note { font-size: 10px; }
+.sched-print-page .sched-logo { margin-top: 6px; }
+.sched-print-page .sched-logo img { width: 32px; height: 32px; }
+.sched-print-page .sched-logo b { font-size: 14px; }
 @media print {
   .sched-print-page { width: 100%; page: sched-landscape; }
   @page sched-landscape { size: A4 landscape; margin: 0; }
