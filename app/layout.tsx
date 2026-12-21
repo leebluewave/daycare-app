@@ -5,8 +5,9 @@ export const metadata: Metadata = {
   title: "충남경찰청어린이집 근태",
   description: "출근 체크·휴가·출장 신청·운영일지",
   manifest: "/manifest.webmanifest",
+  other: { "color-scheme": "light only", "supported-color-schemes": "light" },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#fff8ec" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#fff8ec", colorScheme: "light" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="ko"><body>{children}</body></html>;
 }
