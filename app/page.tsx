@@ -1,0 +1,354 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { Employee, LeaveRequest, POSITIONS, Settings, TYPE_LABEL, addDays, calcTrip,
+  remainingLeave, requestDays, todayStr, weekday, won } from "@/lib/logic";
+import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
+import Admin from "@/components/admin";
+import Operation from "@/components/operation";
+
+const LEAVE_TYPES = ["annual","am_half","pm_half","hourly","unpaid","family_event","sick","official","maternity","trip"];
+
+export default function Home() {
+  const [user, setUser] = useState<any>(null);
+  const [me, setMe] = useState<Employee | null>(null);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [requests, setRequests] = useState<LeaveRequest[]>([]);
+  const [attendance, setAttendance] = useState<any[]>([]);
+  const [duty, setDuty] = useState<any[]>([]);
+  const [priv, setPriv] = useState<any>({});
+  const [tab, setTab] = useState("today");
+  const [drawer, setDrawer] = useState(false);
+  const [date, setDate] = useState(todayStr());
+  const [month, setMonth] = useState(todayStr().slice(0,7));
+  const [msg, setMsg] = useState("");
+  const [printNode, setPrintNode] = useState<any>(null);
+  const [form, setForm] = useState<any>(null);
+
+  const load = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    setUser(user); if (!user) return;
+    const [emp, set, req, att, du, pr] = await Promise.all([
+      supabase.from("employees").select("*").eq("active", true).order("created_at"),
+      supabase.from("settings").select("*").eq("id", 1).single(),
+      supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
+      supabase.from("attendance").select("*"),
+      supabase.from("duty_assignments").select("*"),
+      supabase.from("employee_private").select("*"),
+    ]);
+    const emps = (emp.data || []) as Employee[];
+    setEmployees(emps); setSettings(set.data); setRequests(req.data || []);
+    setAttendance(att.data || []); setDuty(du.data || []);
+    const mine = emps.find(e => e.auth_user_id === user.id) || null;
+    setMe(mine);
+    setPriv((pr.data || []).find((p:any)=>p.employee_id===mine?.id) || {});
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (printNode) { const t=setTimeout(()=>window.print(),50); return ()=>clearTimeout(t); } }, [printNode]);
+
+  if (!user) return <Auth done={load} />;
+  if (!settings) return <div className="wrap"><p>불러오는 중…</p>{msg && <p className="err">{msg}</p>}</div>;
+  if (!me) return <Join reload={load} />;
+
+  const perm = me.permissions || ({} as any);
+  const approver = employees.find(e => e.id === settings.final_approver_id) || null;
+  const myAtt = attendance.find(a => a.employee_id === me.id && a.work_date === date);
+  const empOf = (id:string) => employees.find(e=>e.id===id);
+
+  async function setStatus(status: string | null) {
+    if (status === null) await supabase.from("attendance").delete()
+      .eq("employee_id", me!.id).eq("work_date", date);
+    else {
+      const { error } = await supabase.from("attendance")
+        .upsert({ employee_id: me!.id, work_date: date, status });
+      if (error) setMsg(error.message);
+    }
+    load();
+  }
+  async function toggleDuty(slot: string) {
+    const has = duty.some(d=>d.employee_id===me!.id && d.work_date===date && d.slot===slot);
+    if (has) await supabase.from("duty_assignments").delete()
+      .eq("employee_id", me!.id).eq("work_date", date).eq("slot", slot);
+    else await supabase.from("duty_assignments").insert({ employee_id: me!.id, work_date: date, slot });
+    load();
+  }
+  function openForm(type: string, d = date) {
+    setForm({ type, start_date: d, end_date: d, start_time: type==="hourly"?"09:00":"",
+      end_time: type==="hourly"?"10:00":"", reason:"", handover:"",
+      trip:{ destination:"", address:"", distanceKm:"", scope:"outside", hoursOver4:true,
+        transportMode:"car", actualFare:"", mealCount:0, lodging:false, certificate:false,
+        carpool:false, isDriver:true, report:"" } });
+  }
+  async function submitForm() {
+    const days = requestDays(form.type, form.start_date, form.end_date, form.start_time, form.end_time, settings!.workday_hours);
+    const trip = form.type === "trip"
+      ? { ...form.trip, calc: calcTrip(me!.position, form.trip, settings!.expense_rates) } : {};
+    const { error } = await supabase.from("leave_requests").insert({
+      employee_id: me!.id, type: form.type, start_date: form.start_date, end_date: form.end_date,
+      start_time: form.start_time, end_time: form.end_time, days,
+      reason: form.reason, handover: form.handover, trip });
+    if (error) { setMsg(error.message); return; }
+    setForm(null); setMsg("신청했어요. 최종 결재자 승인을 기다려주세요"); load();
+  }
+  async function decide(r: LeaveRequest, approve: boolean) {
+    const { error } = await supabase.rpc("decide_request", { p_id: r.id, p_approve: approve });
+    setMsg(error ? error.message : approve ? "승인했어요" : "반려했어요"); load();
+  }
+  function printRequest(r: LeaveRequest) {
+    const emp = empOf(r.employee_id);
+    setPrintNode(r.type === "trip"
+      ? <TripForm req={r} emp={emp} approver={approver} settings={settings} />
+      : <LeaveForm req={r} emp={emp} approver={approver} settings={settings}
+          priv={r.employee_id===me!.id ? priv : {}} />);
+  }
+
+  return <>
+  <div className="screen wrap">
+    <header className="top">
+      <button onClick={()=>setDrawer(true)} aria-label="메뉴">☰</button>
+      <img src="/logo.png" alt="경찰 문장" />
+      <div><b>{settings.center_name}</b><div className="muted">{me.name} {me.position} · 남은 연차 {remainingLeave(me, requests)}일</div></div>
+      <button style={{marginLeft:"auto"}} onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button>
+    </header>
+    {msg && <div className="card">{msg}</div>}
+
+    {tab === "today" && <div className="card">
+      <div className="row">
+        <button onClick={()=>setDate(addDays(date,-1))}>← 전날</button>
+        <input type="date" style={{width:170}} max={todayStr()} value={date} onChange={e=>setDate(e.target.value)} />
+        <button disabled={date>=todayStr()} onClick={()=>setDate(addDays(date,1))}>다음날 →</button>
+        {date!==todayStr() && <button onClick={()=>setDate(todayStr())}>오늘로 돌아가기</button>}
+      </div>
+      <h3>{date} ({weekday(date)}) 출근 체크</h3>
+      <div className="row">
+        <button className={myAtt?.status==="present"?"sel":""} onClick={()=>setStatus("present")}>출근함</button>
+        <button className={myAtt?.status==="late"?"sel":""} onClick={()=>setStatus("late")}>지각</button>
+        {[["annual","연차"],["am_half","오전반차"],["pm_half","오후반차"],["unpaid","무급"],["family_event","경조"]]
+          .map(([t,label])=><button key={t} onClick={()=>openForm(t)}>{label}</button>)}
+        {myAtt && <button onClick={()=>setStatus(null)}>체크 지우기</button>}
+      </div>
+      <h4>당직</h4><div className="row">
+        {(["morning","afternoon"] as const).map(slot=>
+          <button key={slot} className={duty.some(d=>d.employee_id===me.id&&d.work_date===date&&d.slot===slot)?"sel":""}
+            onClick={()=>toggleDuty(slot)}>{slot==="morning"?"오전 당직":"오후 당직"}</button>)}
+      </div>
+      <h4>이날 현황</h4>
+      {employees.map(e=>{
+        const a = attendance.find(x=>x.employee_id===e.id&&x.work_date===date);
+        const r = requests.find(x=>x.employee_id===e.id&&x.start_date<=date&&x.end_date>=date&&x.status!=="cancelled"&&x.status!=="rejected");
+        return <div key={e.id} className="row" style={{justifyContent:"space-between"}}>
+          <span>{e.name} <span className="muted">{e.position}</span></span>
+          <span>{r ? `${TYPE_LABEL[r.type]}${r.status==="pending"?" (승인 대기)":""}` : a ? (a.status==="present"?"출근":a.status==="late"?"지각":a.status) : "-"}</span>
+        </div>;})}
+    </div>}
+
+    {tab === "requests" && <div>
+      <div className="card"><h3>휴가·출장 신청</h3><div className="row">
+        {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
+      </div></div>
+      {requests.map(r=><div className="card" key={r.id}>
+        <b>{empOf(r.employee_id)?.name}</b> {TYPE_LABEL[r.type]} · {r.start_date}~{r.end_date} ({r.days}일)
+        · {r.status==="pending"?"승인 대기":r.status==="approved"?"승인":r.status==="rejected"?"반려":"취소"}
+        <div className="muted">{r.reason}{r.type==="trip"&&r.trip?.calc?` · 여비 합계 ${won(r.trip.calc.total)}`:""}</div>
+        <div className="row">
+          <button onClick={()=>printRequest(r)}>신청서 인쇄·PDF</button>
+          {r.status==="pending" && settings.final_approver_id===me.id &&
+            <button className="primary" onClick={()=>decide(r,true)}>최종 승인</button>}
+          {r.status==="pending" && (perm.approve || settings.final_approver_id===me.id) &&
+            <button onClick={()=>decide(r,false)}>반려</button>}
+          {(r.employee_id===me.id || perm.staff) && ["pending","approved"].includes(r.status) &&
+            <button onClick={async()=>{const {error}=await supabase.rpc("cancel_request",{p_id:r.id});
+              setMsg(error?error.message:"취소했어요"); load();}}>취소</button>}
+        </div></div>)}
+    </div>}
+
+    {tab === "operation" && (perm.operation || perm.staff
+      ? <Operation settings={settings} employees={employees} duty={duty} setPrint={setPrintNode} />
+      : <div className="card">운영일지 작성 권한이 없어요</div>)}
+
+    {tab === "worklog" && <div className="card">
+      <h3>근무상황부</h3>
+      <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
+      <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} />)}>인쇄·PDF</button></div>
+      {requests.filter(r=>r.status==="approved"&&r.start_date.startsWith(month))
+        .sort((a,b)=>a.start_date.localeCompare(b.start_date))
+        .map(r=><div key={r.id} className="row" style={{justifyContent:"space-between"}}>
+          <span>{TYPE_LABEL[r.type]} {r.start_date}</span><span>{r.reason}</span></div>)}
+    </div>}
+
+    {tab === "monthly" && <div className="card">
+      <h3>월별 출근부</h3>
+      <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
+      <button onClick={()=>setPrintNode(<MonthlySheet month={month} employees={employees}
+        attendance={attendance} requests={requests} settings={settings} />)}>A4 가로 인쇄·PDF</button></div>
+      <div className="scrollx"><MonthlySheet month={month} employees={employees}
+        attendance={attendance} requests={requests} settings={settings} /></div>
+    </div>}
+
+    {tab === "admin" && (perm.staff
+      ? <Admin employees={employees} settings={settings} requests={requests} reload={load} />
+      : <div className="card">관리자 권한이 없어요</div>)}
+
+    {tab === "mine" && <Mine me={me} priv={priv} reload={load} setMsg={setMsg} />}
+
+    <nav className="bottom">
+      {[["today","오늘 출근"],["requests","휴가·출장"],["operation","운영일지"],["worklog","근무상황부"],["admin","관리자"]]
+        .map(([k,label])=><button key={k} className={tab===k?"sel":""} onClick={()=>setTab(k)}>{label}</button>)}
+    </nav>
+    {drawer && <div className="drawer" onClick={()=>setDrawer(false)}><div onClick={e=>e.stopPropagation()}>
+      <h3>메뉴</h3>
+      <button onClick={()=>{setTab("monthly");setDrawer(false);}}>월별 출근부</button>
+      <button onClick={()=>{setTab("mine");setDrawer(false);}}>내 정보·도장</button>
+      <button onClick={()=>setDrawer(false)}>닫기</button>
+    </div></div>}
+
+    {form && <div className="modal"><div>
+      <h3>{form.type==="trip" ? "출장신청서 작성" : "휴가신청서 작성"}</h3>
+      <label>종류</label><select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}>
+        {LEAVE_TYPES.map(t=><option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select>
+      <div className="grid2">
+        <div><label>시작일</label><input type="date" value={form.start_date}
+          onChange={e=>setForm({...form,start_date:e.target.value,end_date:e.target.value>form.end_date?e.target.value:form.end_date})} /></div>
+        <div><label>종료일</label><input type="date" value={form.end_date}
+          onChange={e=>setForm({...form,end_date:e.target.value})} /></div>
+      </div>
+      {form.type==="hourly" && <div className="grid2">
+        <div><label>시작 시간</label><input type="time" value={form.start_time} onChange={e=>setForm({...form,start_time:e.target.value})} /></div>
+        <div><label>종료 시간</label><input type="time" value={form.end_time} onChange={e=>setForm({...form,end_time:e.target.value})} /></div>
+      </div>}
+      <label>{form.type==="trip" ? "출장목적" : "사유"}</label>
+      <textarea value={form.reason} onChange={e=>setForm({...form,reason:e.target.value})} />
+      <label>인수인계</label>
+      <textarea value={form.handover} onChange={e=>setForm({...form,handover:e.target.value})} />
+      {form.type==="trip" && <TripFields form={form} setForm={setForm} settings={settings} position={me.position} setMsg={setMsg} />}
+      <p className="muted">차감/기간: {requestDays(form.type,form.start_date,form.end_date,form.start_time,form.end_time,settings.workday_hours)}일
+        · 남은 연차 {remainingLeave(me, requests)}일</p>
+      <div className="row"><button className="primary" onClick={submitForm}>신청하기</button>
+        <button onClick={()=>setForm(null)}>닫기</button></div>
+    </div></div>}
+  </div>
+  <div className="print-area">{printNode}</div>
+  </>;
+}
+
+function TripFields({ form, setForm, settings, position, setMsg }: any) {
+  const t = form.trip;
+  const set = (k:string,v:any)=>setForm({...form,trip:{...t,[k]:v}});
+  const calc = calcTrip(position, t, settings.expense_rates);
+  async function distance() {
+    const { data:{session} } = await supabase.auth.getSession();
+    const res = await fetch("/api/distance", { method:"POST",
+      headers:{ "Content-Type":"application/json", Authorization:`Bearer ${session?.access_token}` },
+      body: JSON.stringify({ from: settings.center_address, to: t.address || t.destination }) });
+    const json = await res.json();
+    if (!res.ok) setMsg(json.error); else set("distanceKm", json.km);
+  }
+  return <div>
+    <label>출장지 (도착지에 바로 적용)</label>
+    <input value={t.destination} onChange={e=>set("destination",e.target.value)} />
+    <label>출장지 주소 (거리 자동계산용)</label>
+    <div className="row"><input style={{flex:1}} value={t.address} onChange={e=>set("address",e.target.value)} />
+      <button type="button" onClick={distance}>거리 자동 계산</button></div>
+    <div className="grid2">
+      <div><label>거리 km (편도, 수정 가능)</label><input type="number" value={t.distanceKm}
+        onChange={e=>set("distanceKm",e.target.value)} /></div>
+      <div><label>구분</label><select value={t.scope} onChange={e=>set("scope",e.target.value)}>
+        <option value="local">관내 (홍성·예산)</option><option value="outside">관외</option></select></div>
+      <div><label>교통수단</label><select value={t.transportMode} onChange={e=>set("transportMode",e.target.value)}>
+        <option value="car">자가용 (자가)</option><option value="public">대중교통</option></select></div>
+      {t.transportMode==="public" && <div><label>실제 운임</label><input type="number" value={t.actualFare}
+        onChange={e=>set("actualFare",e.target.value)} /></div>}
+      <div><label>식사 시간 겹침 횟수 (7·12·19시)</label><input type="number" min={0} max={3} value={t.mealCount}
+        onChange={e=>set("mealCount",Number(e.target.value))} /></div>
+    </div>
+    <div className="row">
+      {[["hoursOver4","4시간 이상"],["lodging","숙박"],["certificate","개인 자격증 취득 교육 (교통비만)"],
+        ["carpool","자가용 동승"],["isDriver","운전자"]]
+        .map(([k,label])=><label key={k} style={{display:"flex",gap:6}}>
+          <input type="checkbox" style={{width:"auto"}} checked={!!t[k]} onChange={e=>set(k,e.target.checked)} />{label}</label>)}
+    </div>
+    <label>출장복명 수행사항</label>
+    <textarea value={t.report} onChange={e=>set("report",e.target.value)} />
+    <p>교통비 {won(calc.transport)} · 일비 {won(calc.daily)} · 식비 {won(calc.meal)} · 숙박비 {won(calc.lodging)}
+      · <b>합계 {won(calc.total)}</b></p>
+  </div>;
+}
+
+function Mine({ me, priv, reload, setMsg }: any) {
+  const [contact, setContact] = useState(priv.contact||"");
+  const [birth, setBirth] = useState(priv.birth_date||"");
+  async function save() {
+    const { error } = await supabase.from("employee_private")
+      .upsert({ employee_id: me.id, contact, birth_date: birth || null });
+    setMsg(error?error.message:"저장했어요"); reload();
+  }
+  async function uploadStamp(file: File) {
+    const img = new Image(); img.src = URL.createObjectURL(file);
+    await img.decode();
+    const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
+    canvas.getContext("2d")!.drawImage(img,0,0,256,256);
+    const { error } = await supabase.from("employees")
+      .update({ stamp_image: canvas.toDataURL("image/png") }).eq("id", me.id);
+    setMsg(error?error.message:"도장을 올렸어요"); reload();
+  }
+  return <div className="card"><h3>내 정보·도장</h3>
+    <p>{me.name} {me.position} · 근무시작일 {me.work_start_date||"-"}</p>
+    <label>연락처 (휴가신청서 자동채움)</label><input value={contact} onChange={e=>setContact(e.target.value)} />
+    <label>생년월일</label><input type="date" value={birth} onChange={e=>setBirth(e.target.value)} />
+    <button className="primary" onClick={save}>저장</button>
+    <label>도장 이미지 직접 올리기 (안 올리면 이름으로 자동 생성)</label>
+    <input type="file" accept="image/*" onChange={e=>e.target.files?.[0] && uploadStamp(e.target.files[0])} />
+    {me.stamp_image && <button onClick={async()=>{
+      await supabase.from("employees").update({stamp_image:null}).eq("id",me.id); reload();
+    }}>자동 도장으로 되돌리기</button>}
+  </div>;
+}
+
+function Auth({ done }: any) {
+  const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
+  const [msg, setMsg] = useState("");
+  async function go(signup: boolean) {
+    const fn = signup ? supabase.auth.signUp({ email, password: pw })
+                      : supabase.auth.signInWithPassword({ email, password: pw });
+    const { error } = await fn;
+    if (error) setMsg(error.message);
+    else if (signup) setMsg("가입했어요. 이메일 확인이 필요하면 메일함을 확인한 뒤 로그인해주세요");
+    else done();
+  }
+  return <div className="wrap"><div className="card" style={{maxWidth:420,margin:"40px auto"}}>
+    <img src="/logo.png" alt="경찰 문장" style={{width:84,height:84,objectFit:"contain"}} />
+    <h2>충남경찰청어린이집 근태</h2>
+    <label>이메일</label><input value={email} onChange={e=>setEmail(e.target.value)} />
+    <label>비밀번호</label><input type="password" value={pw} onChange={e=>setPw(e.target.value)} />
+    {msg && <p className="err">{msg}</p>}
+    <div className="row"><button className="primary" onClick={()=>go(false)}>로그인</button>
+      <button onClick={()=>go(true)}>가입하기</button></div>
+    <p className="muted">가입 후 관리자에게 받은 초대 코드를 입력하면 연결돼요.</p>
+  </div></div>;
+}
+
+function Join({ reload }: any) {
+  const [code, setCode] = useState(""); const [name, setName] = useState("");
+  const [position, setPosition] = useState("사무원"); const [msg, setMsg] = useState("");
+  return <div className="wrap"><div className="card" style={{maxWidth:460,margin:"40px auto"}}>
+    <h2>초대 코드로 연결하기</h2>
+    <label>초대 코드</label><input value={code} onChange={e=>setCode(e.target.value)} />
+    <button className="primary" onClick={async()=>{
+      const { error } = await supabase.rpc("redeem_invite_code", { p_code: code });
+      if (error) setMsg(error.message); else reload();
+    }}>연결하기</button>
+    <hr/>
+    <h3>처음 만드는 관리자라면</h3>
+    <p className="muted">연결된 직원이 아무도 없을 때만 쓸 수 있어요.</p>
+    <label>이름</label><input value={name} onChange={e=>setName(e.target.value)} />
+    <label>직급</label><select value={position} onChange={e=>setPosition(e.target.value)}>
+      {POSITIONS.map(p=><option key={p}>{p}</option>)}</select>
+    <button onClick={async()=>{
+      const { error } = await supabase.rpc("bootstrap_admin", { p_name: name, p_position: position });
+      if (error) setMsg(error.message); else reload();
+    }}>관리자로 시작하기</button>
+    {msg && <p className="err">{msg}</p>}
+    <button onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button>
+  </div></div>;
+}

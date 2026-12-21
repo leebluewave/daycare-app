@@ -1,0 +1,277 @@
+-- 충남경찰청어린이집 근태 웹앱: Supabase SQL Editor에 전체 붙여넣고 Run
+create extension if not exists pgcrypto;
+
+create table if not exists public.settings (
+  id int primary key default 1 check (id = 1),
+  center_name text not null default '충남경찰청어린이집',
+  center_address text not null default '충청남도 예산군 삽교읍 청사로 201',
+  final_approver_id uuid,
+  class_names text[] not null default array['봄','여름','가을','겨울'],
+  airkorea_station text not null default '삽교읍',
+  app_link text not null default '',
+  workday_hours numeric not null default 8,
+  expense_rates jsonb not null default '{"localUnder4":10000,"localOver4":20000,"dailyDirector":20000,"dailyTeacher":15000,"dailyOther":15000,"mealDirector":8000,"mealTeacher":7000,"mealOther":7000,"lodging":40000,"car50":20000,"car90":30000,"car130":40000,"carOver130":50000}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+insert into public.settings (id) values (1) on conflict (id) do nothing;
+
+create table if not exists public.employees (
+  id uuid primary key default gen_random_uuid(),
+  auth_user_id uuid unique,
+  name text not null,
+  position text not null check (position in ('보육교사','원장','보조연장교사','대체교사','미화원','보육도우미','사무원','조리사')),
+  work_start_date date,
+  leave_generated numeric not null default 0 check (leave_generated >= 0),
+  leave_used_before numeric not null default 0 check (leave_used_before >= 0),
+  permissions jsonb not null default '{"approve":false,"attendance":false,"operation":false,"worklog":false,"staff":false}'::jsonb,
+  stamp_image text,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  check (leave_used_before <= leave_generated)
+);
+alter table public.settings drop constraint if exists settings_final_approver_fk;
+alter table public.settings add constraint settings_final_approver_fk
+  foreign key (final_approver_id) references public.employees(id) on delete set null;
+
+create table if not exists public.employee_private (
+  employee_id uuid primary key references public.employees(id) on delete cascade,
+  contact text not null default '',
+  birth_date date
+);
+
+create table if not exists public.invite_codes (
+  employee_id uuid primary key references public.employees(id) on delete cascade,
+  code_hash text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.attendance (
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  work_date date not null,
+  status text not null check (status in ('present','late','unpaid','family_event','annual','am_half','pm_half','sick','official','maternity','trip')),
+  primary key (employee_id, work_date)
+);
+
+create table if not exists public.duty_assignments (
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  work_date date not null,
+  slot text not null check (slot in ('morning','afternoon')),
+  primary key (employee_id, work_date, slot)
+);
+
+create table if not exists public.leave_requests (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  type text not null check (type in ('annual','am_half','pm_half','hourly','trip','unpaid','family_event','sick','official','maternity')),
+  start_date date not null,
+  end_date date not null,
+  start_time text not null default '',
+  end_time text not null default '',
+  days numeric not null default 1,
+  reason text not null default '',
+  handover text not null default '',
+  trip jsonb not null default '{}'::jsonb,
+  status text not null default 'pending' check (status in ('pending','approved','rejected','cancelled')),
+  decided_by uuid references public.employees(id) on delete set null,
+  decided_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (end_date >= start_date)
+);
+
+create table if not exists public.operation_weeks (
+  week_start date primary key,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- helpers
+create or replace function public.my_employee_id() returns uuid
+language sql stable security definer set search_path = public as $$
+  select id from public.employees where auth_user_id = auth.uid() and active limit 1
+$$;
+create or replace function public.has_perm(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select (permissions ->> p)::boolean from public.employees
+    where auth_user_id = auth.uid() and active limit 1), false)
+$$;
+create or replace function public.is_final_approver() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.settings s join public.employees e on e.id = s.final_approver_id
+    where s.id = 1 and e.auth_user_id = auth.uid() and e.active)
+$$;
+
+alter table public.settings enable row level security;
+alter table public.employees enable row level security;
+alter table public.employee_private enable row level security;
+alter table public.invite_codes enable row level security;
+alter table public.attendance enable row level security;
+alter table public.duty_assignments enable row level security;
+alter table public.leave_requests enable row level security;
+alter table public.operation_weeks enable row level security;
+
+drop policy if exists settings_select on public.settings;
+create policy settings_select on public.settings for select to authenticated
+  using (public.my_employee_id() is not null);
+drop policy if exists settings_update on public.settings;
+create policy settings_update on public.settings for update to authenticated
+  using (public.has_perm('staff')) with check (public.has_perm('staff'));
+
+drop policy if exists employees_select on public.employees;
+create policy employees_select on public.employees for select to authenticated using (
+  auth_user_id = auth.uid() or public.has_perm('staff') or public.has_perm('approve')
+  or public.has_perm('attendance') or public.has_perm('operation') or public.has_perm('worklog')
+  or public.is_final_approver());
+drop policy if exists employees_insert on public.employees;
+create policy employees_insert on public.employees for insert to authenticated
+  with check (public.has_perm('staff'));
+drop policy if exists employees_update on public.employees;
+create policy employees_update on public.employees for update to authenticated
+  using (public.has_perm('staff') or auth_user_id = auth.uid())
+  with check (public.has_perm('staff') or auth_user_id = auth.uid());
+drop policy if exists employees_delete on public.employees;
+create policy employees_delete on public.employees for delete to authenticated
+  using (public.has_perm('staff'));
+
+-- 본인이 자기 도장만 바꿀 수 있게: 관리자 아니면 다른 칸 변경 차단
+create or replace function public.guard_employee_self_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.has_perm('staff') then
+    if new.name is distinct from old.name or new.position is distinct from old.position
+      or new.work_start_date is distinct from old.work_start_date
+      or new.leave_generated is distinct from old.leave_generated
+      or new.leave_used_before is distinct from old.leave_used_before
+      or new.permissions is distinct from old.permissions
+      or new.auth_user_id is distinct from old.auth_user_id
+      or new.active is distinct from old.active then
+      raise exception '관리자만 수정할 수 있어요';
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_employee_self_update on public.employees;
+create trigger guard_employee_self_update before update on public.employees
+  for each row execute function public.guard_employee_self_update();
+
+drop policy if exists private_select on public.employee_private;
+create policy private_select on public.employee_private for select to authenticated using (
+  employee_id = public.my_employee_id() or public.has_perm('staff') or public.is_final_approver());
+drop policy if exists private_write on public.employee_private;
+create policy private_write on public.employee_private for all to authenticated
+  using (employee_id = public.my_employee_id() or public.has_perm('staff'))
+  with check (employee_id = public.my_employee_id() or public.has_perm('staff'));
+
+drop policy if exists attendance_select on public.attendance;
+create policy attendance_select on public.attendance for select to authenticated using (
+  employee_id = public.my_employee_id() or public.has_perm('attendance') or public.has_perm('staff'));
+drop policy if exists attendance_insert on public.attendance;
+create policy attendance_insert on public.attendance for insert to authenticated with check (
+  (employee_id = public.my_employee_id() and work_date <= current_date) or public.has_perm('staff'));
+drop policy if exists attendance_update on public.attendance;
+create policy attendance_update on public.attendance for update to authenticated
+  using (employee_id = public.my_employee_id() or public.has_perm('staff'))
+  with check ((employee_id = public.my_employee_id() and work_date <= current_date) or public.has_perm('staff'));
+drop policy if exists attendance_delete on public.attendance;
+create policy attendance_delete on public.attendance for delete to authenticated
+  using (employee_id = public.my_employee_id() or public.has_perm('staff'));
+
+drop policy if exists duty_select on public.duty_assignments;
+create policy duty_select on public.duty_assignments for select to authenticated
+  using (public.my_employee_id() is not null);
+drop policy if exists duty_write on public.duty_assignments;
+create policy duty_write on public.duty_assignments for all to authenticated
+  using (employee_id = public.my_employee_id() or public.has_perm('operation') or public.has_perm('staff'))
+  with check (employee_id = public.my_employee_id() or public.has_perm('operation') or public.has_perm('staff'));
+
+drop policy if exists requests_select on public.leave_requests;
+create policy requests_select on public.leave_requests for select to authenticated using (
+  employee_id = public.my_employee_id() or public.has_perm('approve') or public.has_perm('staff')
+  or public.has_perm('worklog') or public.has_perm('attendance') or public.is_final_approver());
+drop policy if exists requests_insert on public.leave_requests;
+create policy requests_insert on public.leave_requests for insert to authenticated
+  with check (employee_id = public.my_employee_id() and status = 'pending');
+
+drop policy if exists operation_select on public.operation_weeks;
+create policy operation_select on public.operation_weeks for select to authenticated
+  using (public.has_perm('operation') or public.has_perm('staff'));
+drop policy if exists operation_write on public.operation_weeks;
+create policy operation_write on public.operation_weeks for all to authenticated
+  using (public.has_perm('operation') or public.has_perm('staff'))
+  with check (public.has_perm('operation') or public.has_perm('staff'));
+
+-- 첫 관리자 등록: 연결된 직원이 아무도 없을 때만
+create or replace function public.bootstrap_admin(p_name text, p_position text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if auth.uid() is null then raise exception '로그인이 필요해요'; end if;
+  if exists (select 1 from public.employees where auth_user_id is not null) then
+    raise exception '이미 관리자가 등록돼 있어요. 초대 코드를 받아주세요';
+  end if;
+  insert into public.employees (auth_user_id, name, position, permissions)
+  values (auth.uid(), p_name, p_position,
+    '{"approve":true,"attendance":true,"operation":true,"worklog":true,"staff":true}'::jsonb)
+  returning id into v_id;
+  insert into public.employee_private (employee_id) values (v_id) on conflict do nothing;
+  return v_id;
+end $$;
+
+create or replace function public.issue_invite_code(p_employee_id uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare v_code text;
+begin
+  if not public.has_perm('staff') then raise exception '관리자만 초대 코드를 발급할 수 있어요'; end if;
+  v_code := upper(substr(md5(gen_random_uuid()::text), 1, 8));
+  update public.employees set auth_user_id = null where id = p_employee_id;
+  insert into public.invite_codes (employee_id, code_hash)
+  values (p_employee_id, encode(digest(v_code, 'sha256'), 'hex'))
+  on conflict (employee_id) do update set code_hash = excluded.code_hash, created_at = now();
+  return v_code;
+end $$;
+
+create or replace function public.redeem_invite_code(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_emp uuid;
+begin
+  if auth.uid() is null then raise exception '로그인이 필요해요'; end if;
+  if public.my_employee_id() is not null then raise exception '이미 연결된 계정이에요'; end if;
+  select employee_id into v_emp from public.invite_codes
+   where code_hash = encode(digest(upper(trim(p_code)), 'sha256'), 'hex');
+  if v_emp is null then raise exception '초대 코드가 맞지 않아요'; end if;
+  update public.employees set auth_user_id = auth.uid() where id = v_emp and auth_user_id is null;
+  if not found then raise exception '이미 사용된 초대 코드예요'; end if;
+  delete from public.invite_codes where employee_id = v_emp;
+  insert into public.employee_private (employee_id) values (v_emp) on conflict do nothing;
+  return v_emp;
+end $$;
+
+create or replace function public.decide_request(p_id uuid, p_approve boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_approve and not public.is_final_approver() then
+    raise exception '최종 결재자만 승인할 수 있어요';
+  end if;
+  if not p_approve and not (public.has_perm('approve') or public.is_final_approver()) then
+    raise exception '반려 권한이 없어요';
+  end if;
+  update public.leave_requests
+     set status = case when p_approve then 'approved' else 'rejected' end,
+         decided_by = public.my_employee_id(), decided_at = now()
+   where id = p_id and status = 'pending';
+  if not found then raise exception '승인 대기 중인 신청이 아니에요'; end if;
+end $$;
+
+create or replace function public.cancel_request(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.leave_requests set status = 'cancelled'
+   where id = p_id and status in ('pending','approved')
+     and (employee_id = public.my_employee_id() or public.has_perm('staff'));
+  if not found then raise exception '취소할 수 없는 신청이에요'; end if;
+end $$;
+
+grant execute on function public.bootstrap_admin(text, text) to authenticated;
+grant execute on function public.issue_invite_code(uuid) to authenticated;
+grant execute on function public.redeem_invite_code(text) to authenticated;
+grant execute on function public.decide_request(uuid, boolean) to authenticated;
+grant execute on function public.cancel_request(uuid) to authenticated;

@@ -1,0 +1,87 @@
+export const POSITIONS = ["보육교사","원장","보조연장교사","대체교사","미화원","보육도우미","사무원","조리사"];
+export const PERMS = [
+  ["approve","신청 승인"],["attendance","월별 출근부 조회·인쇄"],["operation","운영일지 작성"],
+  ["worklog","근무상황부 조회·인쇄"],["staff","직원·설정 관리"],
+] as const;
+export type PermKey = typeof PERMS[number][0];
+export type Permissions = Record<PermKey, boolean>;
+export interface Employee {
+  id: string; auth_user_id: string | null; name: string; position: string;
+  work_start_date: string | null; leave_generated: number; leave_used_before: number;
+  permissions: Permissions; stamp_image: string | null; active: boolean;
+}
+export interface Settings {
+  center_name: string; center_address: string; final_approver_id: string | null;
+  class_names: string[]; airkorea_station: string; app_link: string;
+  workday_hours: number; expense_rates: Record<string, number>;
+}
+export interface LeaveRequest {
+  id: string; employee_id: string; type: string; start_date: string; end_date: string;
+  start_time: string; end_time: string; days: number; reason: string; handover: string;
+  trip: Record<string, any>; status: string; decided_by: string | null; created_at: string;
+}
+export const TYPE_LABEL: Record<string,string> = {
+  annual:"연차", am_half:"오전반차", pm_half:"오후반차", hourly:"시간연차", trip:"출장",
+  unpaid:"무급휴가", family_event:"경조휴가", sick:"병가", official:"공가", maternity:"산전산후휴가",
+};
+export const DEDUCT = new Set(["annual","am_half","pm_half","hourly"]);
+export const ATT_LABEL: Record<string,string> = {
+  present:"○", late:"△", annual:"-", am_half:"오전반차", pm_half:"오후반차",
+  unpaid:"무급", family_event:"경조", sick:"병가", official:"공가", maternity:"산전산후", trip:"출",
+};
+export function fmtDate(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+export function todayStr() { return fmtDate(new Date()); }
+export function addDays(s: string, n: number) {
+  const d = new Date(s + "T00:00:00"); d.setDate(d.getDate()+n); return fmtDate(d);
+}
+export function weekday(s: string) { return "일월화수목금토"[new Date(s+"T00:00:00").getDay()]; }
+export function mondayOf(s: string) {
+  const d = new Date(s+"T00:00:00"); const diff = (d.getDay()+6)%7; d.setDate(d.getDate()-diff); return fmtDate(d);
+}
+export function eachDate(a: string, b: string) {
+  const out: string[] = []; let cur = a;
+  while (cur <= b && out.length < 366) { out.push(cur); cur = addDays(cur,1); }
+  return out;
+}
+export function requestDays(type: string, a: string, b: string, st: string, et: string, workday = 8) {
+  if (type === "am_half" || type === "pm_half") return 0.5;
+  if (type === "hourly") {
+    const [sh,sm] = st.split(":").map(Number), [eh,em] = et.split(":").map(Number);
+    const h = Math.max(0, (eh*60+em - (sh*60+sm))/60);
+    return Math.round((h/workday)*100)/100;
+  }
+  return eachDate(a,b).filter(d => { const w = new Date(d+"T00:00:00").getDay(); return w !== 0; }).length || 1;
+}
+export function remainingLeave(emp: Employee, reqs: LeaveRequest[]) {
+  const used = reqs.filter(r => r.employee_id === emp.id && r.status === "approved" && DEDUCT.has(r.type))
+    .reduce((s,r) => s + Number(r.days||0), 0);
+  return Math.round((Number(emp.leave_generated) - Number(emp.leave_used_before) - used)*100)/100;
+}
+export function dustGrade(kind: "pm10"|"pm25", v: number) {
+  if (kind === "pm10") return v<=30?"좋음":v<=80?"보통":v<=150?"나쁨":"매우나쁨";
+  return v<=15?"좋음":v<=35?"보통":v<=75?"나쁨":"매우나쁨";
+}
+export function calcTrip(position: string, t: Record<string,any>, rates: Record<string,number>) {
+  const r = (k:string,d:number)=> Number(rates?.[k] ?? d);
+  let transport=0, daily=0, meal=0, lodging=0;
+  const km = Number(t.distanceKm||0);
+  if (t.scope === "local") {
+    daily = t.hoursOver4 ? r("localOver4",20000) : r("localUnder4",10000);
+  } else {
+    if (t.transportMode === "car") {
+      transport = km<=50?r("car50",20000):km<90?r("car90",30000):km<130?r("car130",40000):r("carOver130",50000);
+      if (t.carpool && !t.isDriver) transport = 0;
+    } else transport = Number(t.actualFare||0);
+    if (!t.certificate) {
+      const isDir = position === "원장", isTeacher = position === "보육교사";
+      daily = isDir?r("dailyDirector",20000):isTeacher?r("dailyTeacher",15000):r("dailyOther",15000);
+      const per = isDir?r("mealDirector",8000):isTeacher?r("mealTeacher",7000):r("mealOther",7000);
+      meal = per * Number(t.mealCount||0);
+      lodging = t.lodging ? r("lodging",40000) : 0;
+    }
+  }
+  return { transport, daily, meal, lodging, total: transport+daily+meal+lodging };
+}
+export const won = (n:number) => `${Number(n||0).toLocaleString()}원`;

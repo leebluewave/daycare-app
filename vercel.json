@@ -1,0 +1,1 @@
+{"crons":[{"path":"/api/cron/airkorea","schedule":"10 2 * * 1-6"},{"path":"/api/cron/airkorea","schedule":"10 8 * * 1-6"}]}

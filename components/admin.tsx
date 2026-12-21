@@ -1,0 +1,130 @@
+"use client";
+import { useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { Employee, PERMS, POSITIONS, Settings, remainingLeave } from "@/lib/logic";
+
+const blankPerms = { approve:false, attendance:false, operation:false, worklog:false, staff:false };
+
+export default function Admin({ employees, settings, requests, reload }: any) {
+  const [form, setForm] = useState<any>({ name:"", position:"보육교사", work_start_date:"",
+    leave_generated:0, leave_used_before:0, permissions:{...blankPerms} });
+  const [bulk, setBulk] = useState("");
+  const [msg, setMsg] = useState("");
+  const [invite, setInvite] = useState("");
+  const [set, setSet] = useState<Settings>(settings);
+
+  async function saveEmployee() {
+    if (Number(form.leave_used_before) > Number(form.leave_generated)) {
+      setMsg("그전 사용일수가 생성 개수보다 많을 수 없어요"); return;
+    }
+    const payload = { ...form, work_start_date: form.work_start_date || null,
+      leave_generated: Number(form.leave_generated), leave_used_before: Number(form.leave_used_before) };
+    const { error } = form.id
+      ? await supabase.from("employees").update(payload).eq("id", form.id)
+      : await supabase.from("employees").insert(payload);
+    setMsg(error ? error.message : "저장했어요");
+    if (!error) { setForm({ name:"", position:"보육교사", work_start_date:"", leave_generated:0,
+      leave_used_before:0, permissions:{...blankPerms} }); reload(); }
+  }
+  async function saveBulk() {
+    const rows: any[] = [];
+    for (const [i, line] of bulk.split("\n").entries()) {
+      if (!line.trim()) continue;
+      const parts = line.includes("\t") ? line.split("\t") : line.split(",");
+      const [name, position, start, gen, used] = parts.map(s => s?.trim());
+      if (name === "이름") continue;
+      if (!POSITIONS.includes(position)) { setMsg(`${i+1}번째 줄 직급을 확인해줘: ${position}`); return; }
+      if (Number(used||0) > Number(gen||0)) { setMsg(`${i+1}번째 줄 ${name}: 그전 사용일수가 생성 개수보다 많아요`); return; }
+      rows.push({ name, position, work_start_date: start || null,
+        leave_generated: Number(gen||0), leave_used_before: Number(used||0), permissions: {...blankPerms} });
+    }
+    const { error } = await supabase.from("employees").insert(rows);
+    setMsg(error ? error.message : `${rows.length}명 등록했어요`);
+    if (!error) { setBulk(""); reload(); }
+  }
+  async function issue(emp: Employee) {
+    const { data, error } = await supabase.rpc("issue_invite_code", { p_employee_id: emp.id });
+    if (error) { setMsg(error.message); return; }
+    setInvite(`[${settings.center_name}] ${emp.name} 선생님, 근태 앱 초대예요.\n`
+      + (settings.app_link ? `앱 링크: ${settings.app_link}\n` : "")
+      + `링크를 열고 가입한 뒤 초대 코드 ${data} 를 입력해주세요. 코드는 한 번만 쓸 수 있어요.`);
+    reload();
+  }
+  async function saveSettings() {
+    const { error } = await supabase.from("settings").update({
+      center_name: set.center_name, center_address: set.center_address,
+      final_approver_id: set.final_approver_id || null,
+      class_names: set.class_names, airkorea_station: set.airkorea_station,
+      app_link: set.app_link, workday_hours: Number(set.workday_hours),
+      expense_rates: set.expense_rates, updated_at: new Date().toISOString(),
+    }).eq("id", 1);
+    setMsg(error ? error.message : "설정을 저장했어요"); reload();
+  }
+  return <div>
+    {msg && <div className="card">{msg}</div>}
+    <div className="card"><h3>직원 등록·수정</h3>
+      <div className="grid2">
+        <div><label>이름</label><input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></div>
+        <div><label>직급</label><select value={form.position} onChange={e=>setForm({...form,position:e.target.value})}>
+          {POSITIONS.map(p=><option key={p}>{p}</option>)}</select></div>
+        <div><label>근무시작일</label><input type="date" value={form.work_start_date||""}
+          onChange={e=>setForm({...form,work_start_date:e.target.value})} /></div>
+        <div><label>연차 생성 개수</label><input type="number" step="0.5" value={form.leave_generated}
+          onChange={e=>setForm({...form,leave_generated:e.target.value})} /></div>
+        <div><label>그전 연차 사용일수</label><input type="number" step="0.5" value={form.leave_used_before}
+          onChange={e=>setForm({...form,leave_used_before:e.target.value})} /></div>
+      </div>
+      <label>권한</label><div className="row">
+        {PERMS.map(([k,label])=><label key={k} style={{display:"flex",gap:6,alignItems:"center"}}>
+          <input type="checkbox" style={{width:"auto"}} checked={!!form.permissions[k]}
+            onChange={e=>setForm({...form,permissions:{...form.permissions,[k]:e.target.checked}})} />{label}</label>)}
+      </div>
+      <button className="primary" onClick={saveEmployee}>{form.id ? "수정 저장" : "직원 등록"}</button>
+    </div>
+
+    <div className="card"><h3>일괄 등록</h3>
+      <p className="muted">한 줄에 이름, 직급, 근무시작일, 연차 생성 개수, 그전 사용일수 순서. 엑셀 표를 복사해 붙여넣어도 돼요.</p>
+      <textarea rows={6} value={bulk} onChange={e=>setBulk(e.target.value)}
+        placeholder={"홍길동, 보육교사, 2024-03-01, 15, 3"} />
+      <button className="primary" onClick={saveBulk}>한 번에 등록</button>
+    </div>
+
+    <div className="card"><h3>직원 목록 ({employees.length}명)</h3>
+      {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f0e2c8",padding:"8px 0"}}>
+        <span><b>{e.name}</b> {e.position} · 남은 연차 {remainingLeave(e, requests)}일
+          {e.auth_user_id ? " · 가입 완료" : " · 미가입"}</span>
+        <span className="row">
+          <button onClick={()=>setForm({...e, work_start_date:e.work_start_date||""})}>수정</button>
+          <button onClick={()=>issue(e)}>초대 코드 발급</button>
+          <button onClick={async()=>{ if(confirm(`${e.name} 직원을 지울까요? 기록도 함께 지워져요`)) {
+            const {error}=await supabase.from("employees").delete().eq("id",e.id);
+            setMsg(error?error.message:"지웠어요"); reload(); }}}>삭제</button>
+        </span></div>)}
+      {invite && <div><label>초대 문구 (복사해서 보내세요)</label>
+        <textarea rows={4} readOnly value={invite} />
+        <button onClick={()=>navigator.clipboard.writeText(invite)}>복사</button></div>}
+    </div>
+
+    <div className="card"><h3>어린이집 설정</h3>
+      <label>어린이집명</label><input value={set.center_name} onChange={e=>setSet({...set,center_name:e.target.value})} />
+      <label>어린이집 주소</label><input value={set.center_address} onChange={e=>setSet({...set,center_address:e.target.value})} />
+      <label>최종 결재자 (한 명)</label>
+      <select value={set.final_approver_id||""} onChange={e=>setSet({...set,final_approver_id:e.target.value||null})}>
+        <option value="">아직 지정 안 함</option>
+        {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} ({e.position})</option>)}
+      </select>
+      <label>반 이름 (쉼표로 구분)</label>
+      <input value={(set.class_names||[]).join(",")} onChange={e=>setSet({...set,class_names:e.target.value.split(",").map(s=>s.trim()).filter(Boolean)})} />
+      <label>에어코리아 측정소</label><input value={set.airkorea_station} onChange={e=>setSet({...set,airkorea_station:e.target.value})} />
+      <label>초대 문구에 넣을 앱 링크</label><input value={set.app_link} onChange={e=>setSet({...set,app_link:e.target.value})} />
+      <label>하루 근무시간 (시간연차 계산)</label><input type="number" value={set.workday_hours}
+        onChange={e=>setSet({...set,workday_hours:Number(e.target.value)})} />
+      <h4>출장여비 금액 기준</h4>
+      <div className="grid2">
+        {Object.entries(set.expense_rates||{}).map(([k,v])=><div key={k}><label>{k}</label>
+          <input type="number" value={v} onChange={e=>setSet({...set,expense_rates:{...set.expense_rates,[k]:Number(e.target.value)}})} /></div>)}
+      </div>
+      <button className="primary" onClick={saveSettings}>설정 저장</button>
+    </div>
+  </div>;
+}
