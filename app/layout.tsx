@@ -1,5 +1,6 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
+import SwRegister from "./sw-register";
 
 export const metadata: Metadata = {
   title: "충남경찰청어린이집 근태",
@@ -9,5 +10,5 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f2e6d0", colorScheme: "light" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="ko"><body>{children}</body></html>;
+  return <html lang="ko"><body><SwRegister />{children}</body></html>;
 }
