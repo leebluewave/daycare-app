@@ -12,6 +12,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   const [bulk, setBulk] = useState("");
   const [msg, setMsg] = useState("");
   const [invite, setInvite] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [inviteFor, setInviteFor] = useState("");
   const [issuing, setIssuing] = useState("");
   const inviteRef = useRef<HTMLDivElement>(null);
@@ -47,12 +48,13 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
     if (!error) { setBulk(""); reload(); }
   }
   async function issue(emp: Employee) {
-    setIssuing(emp.id); setMsg(""); setInvite(""); setInviteFor(emp.id);
+    setIssuing(emp.id); setMsg(""); setInvite(""); setInviteCode(""); setInviteFor(emp.id);
     try {
       const { data, error } = await supabase.rpc("issue_invite_code", { p_employee_id: emp.id });
       if (error) { setMsg(`초대 코드 발급 실패: ${error.message}`); return; }
       if (!data) { setMsg("초대 코드 발급 실패: 코드가 비어 있어요. 다시 눌러주세요"); return; }
       const appLink = settings.app_link || (typeof window !== "undefined" ? window.location.origin : "https://daycare-app-swart.vercel.app");
+      setInviteCode(String(data));
       setInvite(`[${settings.center_name}] ${emp.name} ${emp.position} 선생님, 근태 앱 초대예요.\n`
         + `앱 링크: ${appLink}\n`
         + `링크를 열고 가입한 뒤 초대 코드 ${data} 를 입력해주세요. 코드는 한 번만 쓸 수 있어요.`);
@@ -117,7 +119,11 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       {msg && <p style={{background:"#fff3d6",border:"1px solid #e0bf87",borderRadius:8,padding:"8px 10px"}}>{msg}</p>}
       {invite && <div ref={inviteRef} style={{background:"#fdf6ea",border:"1px solid #e0bf87",borderRadius:8,padding:10,marginBottom:10}}><label>초대 문구 (복사해서 보내세요)</label>
         <textarea rows={4} readOnly value={invite} />
-        <button className="primary" onClick={async()=>{ try{ await navigator.clipboard.writeText(invite); setMsg("초대 문구를 복사했어요"); }catch{ setMsg("복사가 안 되면 문구를 길게 눌러 직접 복사해주세요"); } }}>복사</button></div>}
+        <div className="row" style={{marginTop:8}}>
+          <button className="primary" onClick={async()=>{ try{ await navigator.clipboard.writeText(invite); setMsg("초대 문구 전체를 복사했어요"); }catch{ setMsg("복사가 안 되면 문구를 길게 눌러 직접 복사해주세요"); } }}>문구 전체 복사</button>
+          {inviteCode && <button onClick={async()=>{ try{ await navigator.clipboard.writeText(inviteCode); setMsg(`초대 코드만 복사했어요: ${inviteCode}`); }catch{ setMsg("복사가 안 되면 코드를 길게 눌러 직접 복사해주세요"); } }}>코드만 복사</button>}
+        </div>
+        {inviteCode && <p className="muted" style={{marginTop:6}}>초대 코드: <b>{inviteCode}</b></p>}</div>}
       {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
         <span><b>{e.name}</b> <span className="muted">{e.position}</span> · 남은 연차 {remainingLeave(e, requests)}일
           {e.auth_user_id ? " · 가입 완료" : " · 미가입"}</span>
