@@ -4,7 +4,8 @@ html { background: #f2e6d0 !important; color-scheme: only light; }
   :root { color-scheme: only light; }
   html, body { background: #f2e6d0 !important; color: #463625 !important; }
   .card, .modal > div, nav.bottom, nav.bottom button, button, input, select, textarea { background-color: #faf0dd !important; color: #463625 !important; }
-  .drawer > div, header.top img { background-color: #f2e6d0 !important; }
+  .drawer > div { background-color: #f2e6d0 !important; }
+  header.top img { background-color: transparent !important; }
   button.primary, button.sel { background-color: #e0bf87 !important; color: #543d12 !important; }
   nav.bottom button.sel { background-color: #ecd9b4 !important; color: #7c5514 !important; }
   label { color: #7d6a52 !important; }
@@ -29,7 +30,8 @@ label { display: block; font-size: 13px; color: #7d6a52; margin: 10px 0 4px; }
 .muted { color: #8a765c; font-size: 13px; }
 .err { color: #b3261e; }
 header.top { display: flex; align-items: center; gap: 12px; }
-header.top img { width: 60px; height: 60px; object-fit: contain; border-radius: 14px; background: #f2e6d0; }
+header.top img { width: 60px; height: 60px; object-fit: contain; border-radius: 14px; background: transparent; flex: none; }
+@media (max-width: 560px) { header.top { gap: 8px; } header.top img { width: 44px; height: 44px; } }
 nav.bottom { position: fixed; left: 0; right: 0; bottom: 0; background: #faf0dd !important; color: #463625; border-top: 1px solid #e6d5b8; display: flex; z-index: 20; }
 nav.bottom button { flex: 1; border: 0; border-radius: 0; background: #faf0dd; font-size: 13px; padding: 12px 2px; }
 nav.bottom button.sel { background: #ecd9b4 !important; color: #7c5514 !important; font-weight: 700; }

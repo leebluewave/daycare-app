@@ -153,7 +153,8 @@ export default function Home() {
       <button onClick={()=>setDrawer(true)} aria-label="메뉴">☰</button>
       <img src="/logo.png" alt="경찰 문장" />
       <div><b>{settings.center_name}</b><div className="muted"><b style={{color:"#4a3a28"}}>{me.name}</b> {me.position} · 남은 연차 {remainingLeave(me, requests)}일</div></div>
-      <button style={{marginLeft:"auto"}} onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button>
+      <img src="/sprout-logo.png" alt="새싹 로고" style={{marginLeft:"auto"}} />
+      <button onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button>
     </header>
     {loadError && <div className="card"><p className="err">{loadError}</p>
       <button onClick={load}>다시 불러오기</button></div>}
@@ -403,7 +404,10 @@ function Auth({ done }: any) {
     else done();
   }
   return <div className="wrap"><div className="card" style={{maxWidth:420,margin:"40px auto"}}>
-    <img src="/logo.png" alt="경찰 문장" style={{width:84,height:84,objectFit:"contain"}} />
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+      <img src="/logo.png" alt="경찰 문장" style={{width:84,height:84,objectFit:"contain"}} />
+      <img src="/sprout-logo.png" alt="새싹 로고" style={{width:84,height:84,objectFit:"contain"}} />
+    </div>
     <h2>충남경찰청어린이집 근태</h2>
     <label>이메일</label><input value={email} onChange={e=>setEmail(e.target.value)} />
     <label>비밀번호</label><input type="password" value={pw} onChange={e=>setPw(e.target.value)} />
