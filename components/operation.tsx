@@ -1,18 +1,28 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { addDays, dustGrade, effectiveClass, mondayOf, operationManager, todayStr, weekday } from "@/lib/logic";
+import { OPERATION_STATUS_LABEL, OperationStatus, addDays, dustGrade, effectiveClass, mondayOf, operationManager, todayStr, weekday } from "@/lib/logic";
 import { OperationLog, OperationLogDay, Stamp } from "./print";
 
-export default function Operation({ settings, employees, duty, setPrint }: any) {
+export default function Operation({ settings, employees, duty, setPrint, me, canProxy }: any) {
   const [mode, setMode] = useState<"week" | "day">("day");
   const [week, setWeek] = useState(mondayOf(todayStr()));
   const [dayDate, setDayDate] = useState(todayStr());
   const [data, setData] = useState<any>({ days: {} });
+  const [meta, setMeta] = useState<any>({ status: "draft" });
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const days = Array.from({ length: 6 }, (_, i) => addDays(week, i));
   const visibleDays = mode === "day" ? [dayDate] : days;
   const manager = operationManager(settings, employees);
+  const approver = employees.find((e: any) => e.id === settings.final_approver_id) || null;
+  const status: OperationStatus = meta.status || "draft";
+  const locked = status === "pending" || status === "approved";
+  const isManager = !!manager && manager.id === me?.id;
+  const canSubmit = isManager || canProxy;
+  const isApprover = !!approver && approver.id === me?.id;
+  const empName = (id: string) => employees.find((e: any) => e.id === id)?.name || "";
+  const fmtAt = (v: string) => v ? v.slice(0, 16).replace("T", " ") : "";
   const pickDay = (d: string) => { if (!d) return; setDayDate(d); setWeek(mondayOf(d)); };
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const onTouchStart = (e: React.TouchEvent) => {
@@ -33,10 +43,15 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
   };
 
   async function load(w = week) {
-    const { data: row } = await supabase.from("operation_weeks").select("data").eq("week_start", w).maybeSingle();
+    const { data: row } = await supabase.from("operation_weeks").select("*").eq("week_start", w).maybeSingle();
     setData(row?.data || { days: {} });
+    const m = { status: row?.status || "draft", submitted_by: row?.submitted_by,
+      submitted_at: row?.submitted_at, decided_by: row?.decided_by, decided_at: row?.decided_at };
+    setMeta(m);
+    return m.status as OperationStatus;
   }
-  async function autofill() {
+  async function autofill(skipLockCheck = false) {
+    if (locked && !skipLockCheck) { setMsg("결재 대기·승인 완료된 주는 수정할 수 없어요"); return; }
     const { data: { session } } = await supabase.auth.getSession();
     const res = await fetch(`/api/airkorea?station=${encodeURIComponent(settings.airkorea_station)}`,
       { headers: { Authorization: `Bearer ${session?.access_token}` } });
@@ -56,8 +71,8 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
     });
     setMsg("에어코리아 값을 채웠어요. 저장을 눌러주세요 (최근 24시간 값만 자동)");
   }
-  useEffect(() => { load().then(() => autofill()); /* eslint-disable-next-line */ }, [week]);
-  useEffect(() => { if (mode === "day") autofill(); /* eslint-disable-next-line */ }, [mode]);
+  useEffect(() => { load().then(st => { if (st !== "pending" && st !== "approved") autofill(true); }); /* eslint-disable-next-line */ }, [week]);
+  useEffect(() => { if (mode === "day" && !locked) autofill(); /* eslint-disable-next-line */ }, [mode]);
 
   const setDay = (d: string, k: string, v: any) => setData((p: any) => {
     const n = structuredClone(p); n.days = n.days || {}; n.days[d] = n.days[d] || {};
@@ -70,11 +85,41 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
         setDay(d, k, v && !Number.isNaN(num) && /^\d+$/.test(v.trim()) ? `${num} ${dustGrade(kind, num)}` : v);
       }} />
   );
-  async function save() {
+  async function saveData() {
     const { error } = await supabase.from("operation_weeks")
       .upsert({ week_start: week, data, updated_at: new Date().toISOString() });
+    return error;
+  }
+  async function save() {
+    if (locked) { setMsg("결재 대기·승인 완료된 주는 수정할 수 없어요"); return; }
+    const error = await saveData();
     setMsg(error ? error.message : "저장했어요");
   }
+  const rpcError = (error: any) => /submit_operation_week|decide_operation_week|unlock_operation_week|withdraw_operation_week|schema cache|does not exist/i.test(error?.message || "")
+    ? "결재 기능을 쓰려면 Supabase SQL Editor에서 migration.sql을 다시 실행해주세요"
+    : error.message;
+  async function runApproval(fn: string, args: any, okMsg: string, saveFirst = false) {
+    setBusy(true);
+    try {
+      if (saveFirst) {
+        const err = await saveData();
+        if (err) { setMsg(err.message); return; }
+      }
+      const { error } = await supabase.rpc(fn, args);
+      if (error) { setMsg(rpcError(error)); return; }
+      await load();
+      setMsg(okMsg);
+    } finally { setBusy(false); }
+  }
+  const submitApproval = () => {
+    if (!confirm(`${days[0]} ~ ${days[5]} 운영일지를 결재 올릴까요? 올린 뒤에는 승인·반려 전까지 수정할 수 없어요`)) return;
+    runApproval("submit_operation_week", { p_week_start: week }, "결재 올렸어요. 최종 결재자 승인을 기다려주세요", true);
+  };
+  const decideApproval = (approve: boolean) => {
+    if (!confirm(approve ? "이 주 운영일지를 승인할까요?" : "이 주 운영일지를 반려할까요?")) return;
+    runApproval("decide_operation_week", { p_week_start: week, p_approve: approve },
+      approve ? "승인했어요" : "반려했어요. 담당이 수정해서 다시 올릴 수 있어요");
+  };
   return <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
     <div className="card">
       <div className="row">
@@ -92,26 +137,53 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
           <button onClick={() => pickDay(addDays(dayDate, 1))}>다음날 →</button>
           {dayDate !== todayStr() && <button onClick={() => pickDay(todayStr())}>오늘로 돌아가기</button>}
         </>}
-        <button onClick={autofill}>미세먼지 불러오기</button>
-        <button className="primary" onClick={save}>저장</button>
+        <button disabled={locked} onClick={() => autofill()}>미세먼지 불러오기</button>
+        <button className="primary" disabled={locked} onClick={save}>저장</button>
         <button onClick={() => setPrint(mode === "day"
-          ? <OperationLogDay date={dayDate} data={data} settings={settings} duty={duty} employees={employees} />
-          : <OperationLog weekStart={week} data={data} settings={settings} duty={duty} employees={employees} />)}>
+          ? <OperationLogDay date={dayDate} data={data} settings={settings} duty={duty} employees={employees} approval={{ status, approver }} />
+          : <OperationLog weekStart={week} data={data} settings={settings} duty={duty} employees={employees} approval={{ status, approver }} />)}>
           {mode === "day" ? "하루 인쇄·PDF" : "인쇄·PDF"}</button>
       </div>
-      <p className="muted">결재 담당: {manager ? <><b>{manager.name}</b> {manager.position} <Stamp emp={manager} /></> : "지정 안 됨"}</p>
+      <p className="muted">결재 담당: {manager ? <><b>{manager.name}</b> {manager.position} <Stamp emp={manager} /></> : "지정 안 됨"}
+        {" · "}최종 결재자: {approver ? <><b>{approver.name}</b> {approver.position}</> : "지정 안 됨 (관리자 설정에서 지정해주세요)"}</p>
+      <div className="row" style={{ alignItems: "center", marginTop: 4 }}>
+        <b>{days[0]} ~ {days[5]} 주간 결재</b>
+        <span className={`chip ${status === "approved" ? "c-present" : status === "pending" ? "c-late" : status === "rejected" ? "c-family" : "c-none"}`}>
+          {OPERATION_STATUS_LABEL[status]}</span>
+        {(status === "draft" || status === "rejected") && canSubmit &&
+          <button className="primary" disabled={busy} onClick={submitApproval}>결재 올리기</button>}
+        {status === "pending" && isApprover && <>
+          <button className="primary" disabled={busy} onClick={() => decideApproval(true)}>승인</button>
+          <button disabled={busy} onClick={() => decideApproval(false)}>반려</button></>}
+        {status === "pending" && canSubmit &&
+          <button disabled={busy} onClick={() => runApproval("withdraw_operation_week", { p_week_start: week }, "결재 올리기를 취소했어요")}>결재 올리기 취소</button>}
+        {status === "approved" && canProxy &&
+          <button disabled={busy} onClick={() => {
+            if (confirm("수정 잠금을 해제할까요? 작성 중 상태로 돌아가고 원장 도장은 사라져요"))
+              runApproval("unlock_operation_week", { p_week_start: week }, "잠금을 해제했어요. 수정 후 다시 결재 올려주세요");
+          }}>수정 잠금 해제</button>}
+      </div>
+      {status === "pending" && <p className="muted">{empName(meta.submitted_by)}님이 {fmtAt(meta.submitted_at)}에 결재 올렸어요.
+        {isApprover ? " 내용을 확인하고 승인 또는 반려해주세요" : " 최종 결재자 승인을 기다리는 중이라 수정할 수 없어요"}</p>}
+      {status === "approved" && <p className="muted">{empName(meta.decided_by)}님이 {fmtAt(meta.decided_at)}에 승인했어요. 수정이 잠겨 있어요{canProxy ? " (관리자만 해제 가능)" : ""}</p>}
+      {status === "rejected" && <p className="muted">{empName(meta.decided_by)}님이 {fmtAt(meta.decided_at)}에 반려했어요. 수정해서 다시 결재 올려주세요</p>}
+      {(status === "draft" || status === "rejected") && !canSubmit &&
+        <p className="muted">결재 올리기는 담당{manager ? ` (${manager.name} ${manager.position})` : ""}만 할 수 있어요</p>}
       {mode === "day" && <p className="muted">옆으로 밀면 전날·다음날로 이동해요</p>}
       <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       {msg && <p className="muted">{msg}</p>}
+      <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
       <div className="grid2">
         <div><label>입소 영유아 성명(반명)</label>
           <input value={data.enrolled || ""} onChange={e => setData({ ...data, enrolled: e.target.value })} /></div>
         <div><label>퇴소 영유아 성명(반명)</label>
           <input value={data.withdrawn || ""} onChange={e => setData({ ...data, withdrawn: e.target.value })} /></div>
       </div>
+      </fieldset>
     </div>
     {visibleDays.map(d => <div className="card" key={d}>
-      <h3>{d} ({weekday(d)})</h3>
+      <h3>{d} ({weekday(d)}) <span className={`chip ${status === "approved" ? "c-present" : status === "pending" ? "c-late" : status === "rejected" ? "c-family" : "c-none"}`}>{OPERATION_STATUS_LABEL[status]}</span></h3>
+      <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
       <div className="grid2">
         <div><label>미세먼지 10:00</label>{dustInput(d, "pm10_10", "pm10")}</div>
         <div><label>초미세먼지 10:00</label>{dustInput(d, "pm25_10", "pm25")}</div>
@@ -154,6 +226,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
           {duty.filter((x:any)=>x.work_date===d&&x.slot===slot).length === 0 &&
             <span className="muted">없음</span>}</div>
       </div>)}
+      </fieldset>
     </div>)}
   </div>;
 }

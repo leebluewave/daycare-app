@@ -377,3 +377,142 @@ create policy leave_periods_select on public.leave_periods for select to authent
 drop policy if exists leave_periods_write on public.leave_periods;
 create policy leave_periods_write on public.leave_periods for all to authenticated
   using (public.is_admin_manager()) with check (public.is_admin_manager());
+
+-- 운영일지 주간 결재: 담당이 올리고 최종 결재자(원장)가 승인/반려
+alter table public.operation_weeks add column if not exists status text not null default 'draft'
+  check (status in ('draft','pending','approved','rejected'));
+alter table public.operation_weeks add column if not exists submitted_by uuid;
+alter table public.operation_weeks add column if not exists submitted_at timestamptz;
+alter table public.operation_weeks add column if not exists decided_by uuid;
+alter table public.operation_weeks add column if not exists decided_at timestamptz;
+alter table public.operation_weeks drop constraint if exists operation_weeks_submitted_by_fk;
+alter table public.operation_weeks add constraint operation_weeks_submitted_by_fk
+  foreign key (submitted_by) references public.employees(id) on delete set null;
+alter table public.operation_weeks drop constraint if exists operation_weeks_decided_by_fk;
+alter table public.operation_weeks add constraint operation_weeks_decided_by_fk
+  foreign key (decided_by) references public.employees(id) on delete set null;
+
+-- 운영일지 담당: 설정 지정이 없으면 이효숙 사무원(Lee)이 기본 담당이다.
+create or replace function public.is_operation_manager() returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+  select exists (
+    select 1 from public.settings s join public.employees e
+      on e.id = coalesce(s.operation_manager_id,
+           (select id from public.employees where name = '이효숙' and position = '사무원' and active limit 1))
+    where s.id = 1 and e.auth_user_id = auth.uid() and e.active)
+$$;
+
+-- 최종 결재자(원장)도 운영일지를 볼 수 있어야 승인할 수 있다.
+drop policy if exists operation_select on public.operation_weeks;
+create policy operation_select on public.operation_weeks for select to authenticated
+  using (public.has_perm('operation') or public.has_perm('staff')
+    or public.is_final_approver() or public.is_operation_manager() or public.is_admin_manager());
+drop policy if exists operation_write on public.operation_weeks;
+create policy operation_write on public.operation_weeks for all to authenticated
+  using (public.has_perm('operation') or public.has_perm('staff')
+    or public.is_operation_manager() or public.is_admin_manager())
+  with check (public.has_perm('operation') or public.has_perm('staff')
+    or public.is_operation_manager() or public.is_admin_manager());
+
+-- 결재 상태는 아래 결재 함수로만 바꾸고, 결재 대기·승인 완료 주는 내용을 고칠 수 없다.
+-- (미세먼지 자동 채우기 같은 service_role 서버 작업과 SQL Editor는 통과)
+create or replace function public.guard_operation_week() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if session_user in ('postgres', 'supabase_admin', 'service_role')
+     or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role'
+     or coalesce(current_setting('app.operation_approval', true), '') = '1' then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.status <> 'draft' then
+      raise exception '결재 상태는 결재 버튼으로만 바꿀 수 있어요';
+    end if;
+    return new;
+  end if;
+  if tg_op = 'DELETE' then
+    if old.status in ('pending', 'approved') then
+      raise exception '결재 대기·승인 완료된 운영일지는 삭제할 수 없어요';
+    end if;
+    return old;
+  end if;
+  if new.status is distinct from old.status
+     or new.submitted_by is distinct from old.submitted_by
+     or new.submitted_at is distinct from old.submitted_at
+     or new.decided_by is distinct from old.decided_by
+     or new.decided_at is distinct from old.decided_at then
+    raise exception '결재 상태는 결재 버튼으로만 바꿀 수 있어요';
+  end if;
+  if old.status in ('pending', 'approved')
+     and (new.data is distinct from old.data or new.week_start is distinct from old.week_start) then
+    raise exception '결재 대기·승인 완료된 운영일지는 수정할 수 없어요. 승인 후 수정은 관리자만 잠금을 해제할 수 있어요';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_operation_week on public.operation_weeks;
+create trigger guard_operation_week before insert or update or delete on public.operation_weeks
+  for each row execute function public.guard_operation_week();
+
+create or replace function public.submit_operation_week(p_week_start date)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not (public.is_operation_manager() or public.is_admin_manager()) then
+    raise exception '운영일지 담당만 결재 올릴 수 있어요';
+  end if;
+  perform set_config('app.operation_approval', '1', true);
+  insert into public.operation_weeks (week_start) values (p_week_start)
+    on conflict (week_start) do nothing;
+  update public.operation_weeks
+     set status = 'pending', submitted_by = public.my_employee_id(), submitted_at = now(),
+         decided_by = null, decided_at = null, updated_at = now()
+   where week_start = p_week_start and status in ('draft', 'rejected');
+  if not found then raise exception '작성 중이거나 반려된 주만 결재 올릴 수 있어요'; end if;
+end $$;
+
+create or replace function public.withdraw_operation_week(p_week_start date)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not (public.is_operation_manager() or public.is_admin_manager()) then
+    raise exception '운영일지 담당만 결재 올리기를 취소할 수 있어요';
+  end if;
+  perform set_config('app.operation_approval', '1', true);
+  update public.operation_weeks
+     set status = 'draft', submitted_by = null, submitted_at = null, updated_at = now()
+   where week_start = p_week_start and status = 'pending';
+  if not found then raise exception '결재 대기 중인 주가 아니에요'; end if;
+end $$;
+
+create or replace function public.decide_operation_week(p_week_start date, p_approve boolean)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_final_approver() then
+    raise exception '최종 결재자만 승인·반려할 수 있어요';
+  end if;
+  perform set_config('app.operation_approval', '1', true);
+  update public.operation_weeks
+     set status = case when p_approve then 'approved' else 'rejected' end,
+         decided_by = public.my_employee_id(), decided_at = now(), updated_at = now()
+   where week_start = p_week_start and status = 'pending';
+  if not found then raise exception '결재 대기 중인 주가 아니에요'; end if;
+end $$;
+
+-- 승인 후 수정 잠금 해제는 지정 관리자(이효숙)만. 작성 중으로 돌아간다.
+create or replace function public.unlock_operation_week(p_week_start date)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_admin_manager() then
+    raise exception '관리자만 수정 잠금을 해제할 수 있어요';
+  end if;
+  perform set_config('app.operation_approval', '1', true);
+  update public.operation_weeks
+     set status = 'draft', submitted_by = null, submitted_at = null,
+         decided_by = null, decided_at = null, updated_at = now()
+   where week_start = p_week_start and status = 'approved';
+  if not found then raise exception '승인 완료된 주가 아니에요'; end if;
+end $$;
+
+grant execute on function public.submit_operation_week(date) to authenticated;
+grant execute on function public.withdraw_operation_week(date) to authenticated;
+grant execute on function public.decide_operation_week(date, boolean) to authenticated;
+grant execute on function public.unlock_operation_week(date) to authenticated;

@@ -30,6 +30,10 @@ export function adminManager(settings: Settings, employees: Employee[]): Employe
     || employees.find(e => e.name === "이효숙" && e.position === "사무원")
     || employees.find(e => e.name === "이효숙") || null;
 }
+export type OperationStatus = "draft" | "pending" | "approved" | "rejected";
+export const OPERATION_STATUS_LABEL: Record<OperationStatus, string> = {
+  draft: "작성 중", pending: "결재 대기", approved: "승인 완료", rejected: "반려",
+};
 export interface LeaveRequest {
   id: string; employee_id: string; type: string; start_date: string; end_date: string;
   start_time: string; end_time: string; days: number; reason: string; handover: string;

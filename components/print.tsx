@@ -208,7 +208,7 @@ return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
 const mdShort = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8))}`;
 
-export function OperationLog({ weekStart, data, settings, duty, employees}: any) {
+export function OperationLog({ weekStart, data, settings, duty, employees, approval}: any) {
 const days = opDays(weekStart);
 const day = (d: string) => data.days?.[d] || {};
 const classes: string[] = settings.class_names?.length? settings.class_names: ["봄", "여름", "가을", "겨울"];
@@ -228,7 +228,7 @@ return <div className="form-page op-week">
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "12%"}}>
 어린이집 운영일지　({md(days[0])} ~ {md(days[5])})　{Number(days[0].slice(5, 7))}월 {weekNo}주</h1>
-<Approval emp={operationManager(settings, employees)} label="담당" headStyle={peach} />
+<Approval emp={operationManager(settings, employees)} approver={approval?.approver} approved={approval?.status === "approved"} label="담당" headStyle={peach} />
 </div>
 <table className="sheet op-table"><colgroup>
 <col style={{ width: "3.5%" }} /><col style={{ width: "3.5%" }} />
@@ -276,7 +276,7 @@ return <div className="form-page op-week">
 </div>;
 }
 
-export function OperationLogDay({ date, data, settings, duty, employees}: any) {
+export function OperationLogDay({ date, data, settings, duty, employees, approval}: any) {
 const day = data.days?.[date] || {};
 const classes: string[] = settings.class_names?.length? settings.class_names: ["봄", "여름", "가을", "겨울"];
 const dutyOf = (slot: string) => sortEmployees(duty.filter((x: any) => x.work_date === date && x.slot === slot)
@@ -291,7 +291,7 @@ return <div className="form-page op-day">
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "18%"}}>
 어린이집 운영일지　({md(date)} {weekday(date)}요일)</h1>
-<Approval emp={operationManager(settings, employees)} label="담당" headStyle={peach} />
+<Approval emp={operationManager(settings, employees)} approver={approval?.approver} approved={approval?.status === "approved"} label="담당" headStyle={peach} />
 </div>
 <table className="sheet op-table"><colgroup>
 <col style={{ width: "20%"}} /><col /><col /><col /><col /><col />

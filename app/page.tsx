@@ -305,8 +305,8 @@ export default function Home() {
         </div></div>)}
     </div>}
 
-    {tab === "operation" && (perm.operation || perm.staff
-      ? <Operation settings={settings} employees={employees} duty={duty} setPrint={setPrintNode} />
+    {tab === "operation" && (perm.operation || perm.staff || settings.final_approver_id === me.id
+      ? <Operation settings={settings} employees={employees} duty={duty} setPrint={setPrintNode} me={me} canProxy={canProxy} />
       : <div className="card">운영일지 작성 권한이 없어요</div>)}
 
     {tab === "worklog" && <div className="card">
