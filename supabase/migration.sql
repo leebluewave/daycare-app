@@ -10,7 +10,7 @@ create table if not exists public.settings (
   class_names text[] not null default array['봄','여름','가을','겨울'],
   class_sizes jsonb not null default '{"봄":10,"여름":11,"가을":8,"겨울":21}'::jsonb,
   airkorea_station text not null default '삽교읍',
-  app_link text not null default '',
+  app_link text not null default 'https://daycare-app-swart.vercel.app',
   workday_hours numeric not null default 8,
   expense_rates jsonb not null default '{"localUnder4":10000,"localOver4":15000,"dailyDirector":20000,"dailyTeacher":15000,"dailyOther":15000,"mealDirector":8000,"mealTeacher":7000,"mealOther":7000,"lodging":40000,"car50":20000,"car90":30000,"car130":40000,"carOver130":50000}'::jsonb,
   updated_at timestamptz not null default now()

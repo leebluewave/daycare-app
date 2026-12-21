@@ -52,8 +52,9 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       const { data, error } = await supabase.rpc("issue_invite_code", { p_employee_id: emp.id });
       if (error) { setMsg(`초대 코드 발급 실패: ${error.message}`); return; }
       if (!data) { setMsg("초대 코드 발급 실패: 코드가 비어 있어요. 다시 눌러주세요"); return; }
+      const appLink = settings.app_link || (typeof window !== "undefined" ? window.location.origin : "https://daycare-app-swart.vercel.app");
       setInvite(`[${settings.center_name}] ${emp.name} ${emp.position} 선생님, 근태 앱 초대예요.\n`
-        + (settings.app_link ? `앱 링크: ${settings.app_link}\n` : "")
+        + `앱 링크: ${appLink}\n`
         + `링크를 열고 가입한 뒤 초대 코드 ${data} 를 입력해주세요. 코드는 한 번만 쓸 수 있어요.`);
       setMsg(`${emp.name} 선생님 초대 코드를 발급했어요. 아래 초대 문구를 복사해서 보내세요`);
       reload();
@@ -153,7 +154,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       </div>
       <p className="muted">합계 {(set.class_names||[]).reduce((s:number,c:string)=>s+(Number(set.class_sizes?.[c] ?? DEFAULT_CLASS_SIZES[c])||0),0)}명 · 토요일은 결석이 현원 전원, 출석 0으로 기본 반영돼요</p>
       <label>에어코리아 측정소</label><input value={set.airkorea_station} onChange={e=>setSet({...set,airkorea_station:e.target.value})} />
-      <label>초대 문구에 넣을 앱 링크</label><input value={set.app_link} onChange={e=>setSet({...set,app_link:e.target.value})} />
+      <label>초대 문구에 넣을 앱 링크 (비우면 현재 접속 주소가 자동으로 들어가요)</label><input value={set.app_link} placeholder="https://daycare-app-swart.vercel.app" onChange={e=>setSet({...set,app_link:e.target.value})} />
       <label>하루 근무시간 (시간연차 계산)</label><input type="number" value={set.workday_hours}
         onChange={e=>setSet({...set,workday_hours:Number(e.target.value)})} />
       <h4>출장여비 금액 기준</h4>

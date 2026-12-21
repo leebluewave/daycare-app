@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS: Settings = {
   class_names: ["봄","여름","가을","겨울"],
   class_sizes: { "봄": 10, "여름": 11, "가을": 8, "겨울": 21 },
   airkorea_station: "삽교읍",
-  app_link: "",
+  app_link: "https://daycare-app-swart.vercel.app",
   workday_hours: 8,
   expense_rates: { localUnder4:10000, localOver4:15000, dailyDirector:20000,
     dailyTeacher:15000, dailyOther:15000, mealDirector:8000, mealTeacher:7000,
