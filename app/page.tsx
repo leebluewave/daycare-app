@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Employee, LeaveRequest, POSITIONS, Settings, TYPE_LABEL, addDays, calcTrip,
-  remainingLeave, requestDays, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
+  adminManager, remainingLeave, requestDays, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
 import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
 import Operation from "@/components/operation";
@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS: Settings = {
   center_address: "충청남도 예산군 삽교읍 청사로 201",
   final_approver_id: null,
   operation_manager_id: null,
+  admin_manager_id: null,
   class_names: ["봄","여름","가을","겨울"],
   class_sizes: { "봄": 10, "여름": 11, "가을": 8, "겨울": 21 },
   airkorea_station: "삽교읍",
@@ -35,6 +36,8 @@ export default function Home() {
   const [attendance, setAttendance] = useState<any[]>([]);
   const [duty, setDuty] = useState<any[]>([]);
   const [priv, setPriv] = useState<any>({});
+  const [privAll, setPrivAll] = useState<any[]>([]);
+  const [targetId, setTargetId] = useState<string>("");
   const [tab, setTab] = useState("today");
   const [drawer, setDrawer] = useState(false);
   const [date, setDate] = useState(todayStr());
@@ -74,6 +77,7 @@ export default function Home() {
       setAttendance(att.data || []); setDuty(du.data || []);
       const mine = emps.find(e => e.auth_user_id === user.id) || null;
       setMe(mine);
+      setPrivAll(pr.data || []);
       setPriv((pr.data || []).find((p:any)=>p.employee_id===mine?.id) || {});
     } catch (e: any) {
       setLoadError(`데이터를 불러오지 못했어요: ${e?.message || e}. Supabase Data API가 켜져 있는지 확인한 뒤 새로고침해주세요.`);
@@ -97,43 +101,74 @@ export default function Home() {
 
   const perm = me.permissions || ({} as any);
   const approver = employees.find(e => e.id === settings.final_approver_id) || null;
-  const myAtt = attendance.find(a => a.employee_id === me.id && a.work_date === date);
   const empOf = (id:string) => employees.find(e=>e.id===id);
+  // 전 직원 대리 관리는 지정 관리자(이효숙) 한 명만 가능. staff 권한이 있어도 안 된다.
+  const manager = adminManager(settings, employees);
+  const canProxy = !!manager && manager.id === me.id;
+  const target = (canProxy && empOf(targetId)) || me;
+  const myAtt = attendance.find(a => a.employee_id === target.id && a.work_date === date);
 
   async function setStatus(status: string | null) {
-    if (status === null) await supabase.from("attendance").delete()
-      .eq("employee_id", me!.id).eq("work_date", date);
-    else {
-      const { error } = await supabase.from("attendance")
-        .upsert({ employee_id: me!.id, work_date: date, status });
+    if (status === null) {
+      const { error } = await supabase.from("attendance").delete()
+        .eq("employee_id", target.id).eq("work_date", date);
       if (error) setMsg(error.message);
+    } else {
+      const { error } = await supabase.from("attendance")
+        .upsert({ employee_id: target.id, work_date: date, status });
+      if (error) setMsg(error.message);
+      else if (target.id !== me!.id) setMsg(`${target.name}님 ${status==="present"?"출근":"지각"}으로 체크했어요`);
     }
     load();
   }
   async function toggleDuty(slot: string) {
-    const has = duty.some(d=>d.employee_id===me!.id && d.work_date===date && d.slot===slot);
-    if (has) await supabase.from("duty_assignments").delete()
-      .eq("employee_id", me!.id).eq("work_date", date).eq("slot", slot);
-    else await supabase.from("duty_assignments").insert({ employee_id: me!.id, work_date: date, slot });
+    const has = duty.some(d=>d.employee_id===target.id && d.work_date===date && d.slot===slot);
+    const q = has
+      ? supabase.from("duty_assignments").delete()
+          .eq("employee_id", target.id).eq("work_date", date).eq("slot", slot)
+      : supabase.from("duty_assignments").insert({ employee_id: target.id, work_date: date, slot });
+    const { error } = await q;
+    if (error) setMsg(error.message);
     load();
   }
-  function openForm(type: string, d = date) {
-    setForm({ type, start_date: d, end_date: d, start_time: type==="hourly"?"09:00":"",
+  function openForm(type: string, d = date, empId = target.id) {
+    setForm({ id: null, employee_id: empId, status: "pending", type, start_date: d, end_date: d, start_time: type==="hourly"?"09:00":"",
       end_time: type==="hourly"?"10:00":"", reason:"", handover:"",
       trip:{ destination:"", address:"", distanceKm:"", scope:"outside", hoursOver4:true,
         transportMode:"car", actualFare:"", mealCount:0, lodging:false, certificate:false,
         carpool:false, isDriver:true, report:"" } });
   }
+  function editForm(r: LeaveRequest) {
+    setForm({ id: r.id, employee_id: r.employee_id, status: r.status, type: r.type,
+      start_date: r.start_date, end_date: r.end_date, start_time: r.start_time || "",
+      end_time: r.end_time || "", reason: r.reason || "", handover: r.handover || "",
+      trip: { destination:"", address:"", distanceKm:"", scope:"outside", hoursOver4:true,
+        transportMode:"car", actualFare:"", mealCount:0, lodging:false, certificate:false,
+        carpool:false, isDriver:true, report:"", ...(r.trip || {}) } });
+  }
   async function submitForm() {
+    const emp = empOf(form.employee_id) || me!;
     const days = requestDays(form.type, form.start_date, form.end_date, form.start_time, form.end_time, settings!.workday_hours);
     const trip = form.type === "trip"
-      ? { ...form.trip, calc: calcTrip(me!.position, form.trip, settings!.expense_rates) } : {};
-    const { error } = await supabase.from("leave_requests").insert({
-      employee_id: me!.id, type: form.type, start_date: form.start_date, end_date: form.end_date,
-      start_time: form.start_time, end_time: form.end_time, days,
-      reason: form.reason, handover: form.handover, trip });
+      ? { ...form.trip, calc: calcTrip(emp.position, form.trip, settings!.expense_rates) } : {};
+    const payload: any = { employee_id: emp.id, type: form.type, start_date: form.start_date,
+      end_date: form.end_date, start_time: form.start_time, end_time: form.end_time, days,
+      reason: form.reason, handover: form.handover, trip };
+    // 관리자는 대리 작성 시 승인 완료로 바로 등록할 수도 있다.
+    if (canProxy && form.status) {
+      payload.status = form.status;
+      payload.decided_by = form.status === "approved" ? me!.id : null;
+      payload.decided_at = form.status === "approved" ? new Date().toISOString() : null;
+    }
+    const { error } = form.id
+      ? await supabase.from("leave_requests").update(payload).eq("id", form.id)
+      : await supabase.from("leave_requests").insert(payload);
     if (error) { setMsg(error.message); return; }
-    setForm(null); setMsg("신청했어요. 최종 결재자 승인을 기다려주세요"); load();
+    setForm(null);
+    setMsg(form.id ? "수정했어요"
+      : emp.id !== me!.id ? `${emp.name}님 신청을 대신 등록했어요`
+      : "신청했어요. 최종 결재자 승인을 기다려주세요");
+    load();
   }
   async function decide(r: LeaveRequest, approve: boolean) {
     const { error } = await supabase.rpc("decide_request", { p_id: r.id, p_approve: approve });
@@ -144,7 +179,7 @@ export default function Home() {
     setPrintNode(r.type === "trip"
       ? <TripForm req={r} emp={emp} approver={approver} settings={settings} />
       : <LeaveForm req={r} emp={emp} approver={approver} settings={settings}
-          priv={r.employee_id===me!.id ? priv : {}} />);
+          priv={privAll.find((p:any)=>p.employee_id===r.employee_id) || (r.employee_id===me!.id ? priv : {})} />);
   }
 
   return <>
@@ -170,6 +205,13 @@ export default function Home() {
         {date!==todayStr() && <button onClick={()=>setDate(todayStr())}>오늘로 돌아가기</button>}
       </div>
       <h3>{date} ({weekday(date)}) 출근 체크</h3>
+      {canProxy && <div className="row" style={{alignItems:"center"}}>
+        <label style={{margin:0}}>관리 대상</label>
+        <select style={{width:220}} value={target.id} onChange={e=>setTargetId(e.target.value)}>
+          {employees.map(e=><option key={e.id} value={e.id}>{e.name} {e.position}{e.id===me.id?" (나)":""}</option>)}
+        </select>
+        {target.id!==me.id && <span className="muted">{target.name}님 출결·당직·휴가를 대신 관리 중이에요</span>}
+      </div>}
       <div className="row">
         <button className={myAtt?.status==="present"?"sel":""} onClick={()=>setStatus("present")}>출근함</button>
         <button className={myAtt?.status==="late"?"sel":""} onClick={()=>setStatus("late")}>지각</button>
@@ -179,10 +221,10 @@ export default function Home() {
       </div>
       <h4>당직</h4><div className="row">
         {(["morning","afternoon"] as const).map(slot=>
-          <button key={slot} className={duty.some(d=>d.employee_id===me.id&&d.work_date===date&&d.slot===slot)?"sel":""}
+          <button key={slot} className={duty.some(d=>d.employee_id===target.id&&d.work_date===date&&d.slot===slot)?"sel":""}
             onClick={()=>toggleDuty(slot)}>{slot==="morning"?"오전 당직":"오후 당직"}</button>)}
       </div>
-      <h4 style={{marginBottom:6}}>이날 현황 <span className="muted">({employees.length}명)</span></h4>
+      <h4 style={{marginBottom:6}}>이날 현황 <span className="muted">({employees.length}명{canProxy?" · 이름을 누르면 그 직원 관리":""})</span></h4>
       {(()=>{
         const statusOf = (e: Employee) => {
           const a = attendance.find(x=>x.employee_id===e.id&&x.work_date===date);
@@ -211,7 +253,10 @@ export default function Home() {
             {employees.map(e=>{
               const s = statusOf(e);
               const slots = duty.filter(d=>d.employee_id===e.id&&d.work_date===date).map(d=>d.slot);
-              return <div key={e.id} className={`today-person${e.id===me.id?" is-me":""}`}>
+              return <div key={e.id} className={`today-person${e.id===me.id?" is-me":""}`}
+                style={canProxy?{cursor:"pointer",outline:e.id===target.id?"2px solid #d9a441":"none"}:undefined}
+                onClick={canProxy?()=>setTargetId(e.id):undefined}
+                title={canProxy?"눌러서 이 직원 관리하기":undefined}>
                 <div className="today-who">
                   <b>{e.name}</b>
                   <span className="today-pos">{e.position}</span>
@@ -226,7 +271,15 @@ export default function Home() {
     </div>}
 
     {tab === "requests" && <div>
-      <div className="card"><h3>휴가·출장 신청</h3><div className="row">
+      <div className="card"><h3>휴가·출장 신청</h3>
+      {canProxy && <div className="row" style={{alignItems:"center"}}>
+        <label style={{margin:0}}>신청 대상</label>
+        <select style={{width:220}} value={target.id} onChange={e=>setTargetId(e.target.value)}>
+          {employees.map(e=><option key={e.id} value={e.id}>{e.name} {e.position}{e.id===me.id?" (나)":""}</option>)}
+        </select>
+        {target.id!==me.id && <span className="muted">{target.name}님 신청을 대신 작성해요</span>}
+      </div>}
+      <div className="row">
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
       </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
       {requests.map(r=><div className="card" key={r.id}>
@@ -239,7 +292,14 @@ export default function Home() {
             <button className="primary" onClick={()=>decide(r,true)}>최종 승인</button>}
           {r.status==="pending" && (perm.approve || settings.final_approver_id===me.id) &&
             <button onClick={()=>decide(r,false)}>반려</button>}
-          {(r.employee_id===me.id || perm.staff) && ["pending","approved"].includes(r.status) &&
+          {(canProxy || (r.employee_id===me.id && r.status==="pending")) &&
+            <button onClick={()=>editForm(r)}>수정</button>}
+          {canProxy &&
+            <button onClick={async()=>{
+              if (!confirm(`${empOf(r.employee_id)?.name||""}님 ${TYPE_LABEL[r.type]} 신청을 삭제할까요?`)) return;
+              const { error } = await supabase.from("leave_requests").delete().eq("id", r.id);
+              setMsg(error?error.message:"삭제했어요"); load();}}>삭제</button>}
+          {(r.employee_id===me.id || canProxy) && ["pending","approved"].includes(r.status) &&
             <button onClick={async()=>{const {error}=await supabase.rpc("cancel_request",{p_id:r.id});
               setMsg(error?error.message:"취소했어요"); load();}}>취소</button>}
         </div></div>)}
@@ -269,12 +329,12 @@ export default function Home() {
     </div>}
 
     {tab === "admin" && (perm.staff
-      ? <Admin employees={employees} settings={settings} requests={requests} reload={load} />
+      ? <Admin employees={employees} settings={settings} requests={requests} reload={load} me={me} />
       : <div className="card">관리자 권한이 없어요</div>)}
 
     {tab === "schedule" && <Schedule canEdit={!!perm.staff} setPrint={setPrintNode} />}
     {tab === "ledger" && (perm.staff || perm.worklog
-      ? <LeaveLedger employees={employees} requests={requests} settings={settings} canEdit={!!perm.staff} setPrint={setPrintNode} reload={load} />
+      ? <LeaveLedger employees={employees} requests={requests} settings={settings} canEdit={canProxy} setPrint={setPrintNode} reload={load} />
       : <div className="card">연차 관리대장 조회 권한이 없어요</div>)}
 
     {tab === "mine" && <Mine me={me} priv={priv} reload={load} setMsg={setMsg} />}
@@ -293,7 +353,11 @@ export default function Home() {
     </div></div>}
 
     {form && <div className="modal"><div>
-      <h3>{form.type==="trip" ? "출장신청서 작성" : "휴가신청서 작성"}</h3>
+      <h3>{form.type==="trip" ? "출장신청서" : "휴가신청서"} {form.id ? "수정" : "작성"}</h3>
+      {canProxy && <><label>대상 직원</label>
+      <select value={form.employee_id} onChange={e=>setForm({...form,employee_id:e.target.value})}>
+        {employees.map(e=><option key={e.id} value={e.id}>{e.name} {e.position}{e.id===me.id?" (나)":""}</option>)}
+      </select></>}
       <label>종류</label><select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}>
         {LEAVE_TYPES.map(t=><option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select>
       <div className="grid2">
@@ -310,10 +374,18 @@ export default function Home() {
       <textarea value={form.reason} onChange={e=>setForm({...form,reason:e.target.value})} />
       <label>인수인계</label>
       <textarea value={form.handover} onChange={e=>setForm({...form,handover:e.target.value})} />
-      {form.type==="trip" && <TripFields form={form} setForm={setForm} settings={settings} position={me.position} setMsg={setMsg} />}
+      {form.type==="trip" && <TripFields form={form} setForm={setForm} settings={settings}
+        position={(empOf(form.employee_id)||me).position} setMsg={setMsg} />}
+      {canProxy && <><label>상태</label>
+      <select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>
+        <option value="pending">승인 대기</option>
+        <option value="approved">승인 완료</option>
+        <option value="rejected">반려</option>
+        <option value="cancelled">취소</option>
+      </select></>}
       <p className="muted">차감/기간: {requestDays(form.type,form.start_date,form.end_date,form.start_time,form.end_time,settings.workday_hours)}일
-        · 남은 연차 {remainingLeave(me, requests)}일</p>
-      <div className="row"><button className="primary" onClick={submitForm}>신청하기</button>
+        · {(empOf(form.employee_id)||me).name}님 남은 연차 {remainingLeave(empOf(form.employee_id)||me, requests)}일</p>
+      <div className="row"><button className="primary" onClick={submitForm}>{form.id ? "수정 저장" : "신청하기"}</button>
         <button onClick={()=>setForm(null)}>닫기</button></div>
     </div></div>}
   </div>

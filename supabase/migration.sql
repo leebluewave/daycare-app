@@ -36,9 +36,17 @@ alter table public.settings drop constraint if exists settings_final_approver_fk
 alter table public.settings add constraint settings_final_approver_fk
   foreign key (final_approver_id) references public.employees(id) on delete set null;
 alter table public.settings add column if not exists operation_manager_id uuid;
+alter table public.settings add column if not exists admin_manager_id uuid;
 alter table public.settings drop constraint if exists settings_operation_manager_fk;
 alter table public.settings add constraint settings_operation_manager_fk
   foreign key (operation_manager_id) references public.employees(id) on delete set null;
+alter table public.settings drop constraint if exists settings_admin_manager_fk;
+alter table public.settings add constraint settings_admin_manager_fk
+  foreign key (admin_manager_id) references public.employees(id) on delete set null;
+-- 전 직원 대리 관리자 기본값: 이효숙 사무원(Lee) 한 명
+update public.settings set admin_manager_id = (
+  select id from public.employees where name = '이효숙' and position = '사무원' and active limit 1)
+ where id = 1 and admin_manager_id is null;
 
 create table if not exists public.employee_private (
   employee_id uuid primary key references public.employees(id) on delete cascade,
@@ -107,6 +115,16 @@ language sql stable security definer set search_path = public, extensions as $$
   select coalesce((select (permissions ->> p)::boolean from public.employees
     where auth_user_id = auth.uid() and active limit 1), false)
 $$;
+-- 전 직원 대리 관리자는 지정된 한 명만. staff 권한이 있어도 다른 사람 것은 못 건드린다.
+-- 지정이 비어 있으면 이효숙 사무원(Lee)이 기본 관리자다.
+create or replace function public.is_admin_manager() returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+  select exists (
+    select 1 from public.settings s join public.employees e
+      on e.id = coalesce(s.admin_manager_id,
+           (select id from public.employees where name = '이효숙' and position = '사무원' and active limit 1))
+    where s.id = 1 and e.auth_user_id = auth.uid() and e.active)
+$$;
 create or replace function public.is_final_approver() returns boolean
 language sql stable security definer set search_path = public, extensions as $$
   select exists (select 1 from public.settings s join public.employees e on e.id = s.final_approver_id
@@ -129,6 +147,24 @@ create policy settings_select on public.settings for select to authenticated
 drop policy if exists settings_update on public.settings;
 create policy settings_update on public.settings for update to authenticated
   using (public.has_perm('staff')) with check (public.has_perm('staff'));
+
+-- 관리자 지정 변경은 현재 관리자 본인만 (다른 staff가 자기를 관리자로 바꾸는 것 방지)
+create or replace function public.guard_admin_manager_change() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if session_user in ('postgres', 'supabase_admin', 'service_role')
+     or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role' then
+    return new;
+  end if;
+  if new.admin_manager_id is distinct from old.admin_manager_id
+     and not public.is_admin_manager() then
+    raise exception '관리자 변경은 현재 관리자만 할 수 있어요';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_admin_manager_change on public.settings;
+create trigger guard_admin_manager_change before update on public.settings
+  for each row execute function public.guard_admin_manager_change();
 
 drop policy if exists employees_select on public.employees;
 create policy employees_select on public.employees for select to authenticated using (
@@ -177,41 +213,55 @@ create trigger guard_employee_self_update before update on public.employees
 
 drop policy if exists private_select on public.employee_private;
 create policy private_select on public.employee_private for select to authenticated using (
-  employee_id = public.my_employee_id() or public.has_perm('staff') or public.is_final_approver());
+  employee_id = public.my_employee_id() or public.is_admin_manager() or public.is_final_approver());
 drop policy if exists private_write on public.employee_private;
 create policy private_write on public.employee_private for all to authenticated
-  using (employee_id = public.my_employee_id() or public.has_perm('staff'))
-  with check (employee_id = public.my_employee_id() or public.has_perm('staff'));
+  using (employee_id = public.my_employee_id() or public.is_admin_manager())
+  with check (employee_id = public.my_employee_id() or public.is_admin_manager());
 
 drop policy if exists attendance_select on public.attendance;
 create policy attendance_select on public.attendance for select to authenticated using (
   employee_id = public.my_employee_id() or public.has_perm('attendance') or public.has_perm('staff'));
 drop policy if exists attendance_insert on public.attendance;
 create policy attendance_insert on public.attendance for insert to authenticated with check (
-  (employee_id = public.my_employee_id() and work_date <= current_date) or public.has_perm('staff'));
+  (employee_id = public.my_employee_id() and work_date <= current_date) or public.is_admin_manager());
 drop policy if exists attendance_update on public.attendance;
 create policy attendance_update on public.attendance for update to authenticated
-  using (employee_id = public.my_employee_id() or public.has_perm('staff'))
-  with check ((employee_id = public.my_employee_id() and work_date <= current_date) or public.has_perm('staff'));
+  using (employee_id = public.my_employee_id() or public.is_admin_manager())
+  with check ((employee_id = public.my_employee_id() and work_date <= current_date) or public.is_admin_manager());
 drop policy if exists attendance_delete on public.attendance;
 create policy attendance_delete on public.attendance for delete to authenticated
-  using (employee_id = public.my_employee_id() or public.has_perm('staff'));
+  using (employee_id = public.my_employee_id() or public.is_admin_manager());
 
 drop policy if exists duty_select on public.duty_assignments;
 create policy duty_select on public.duty_assignments for select to authenticated
   using (public.my_employee_id() is not null);
 drop policy if exists duty_write on public.duty_assignments;
 create policy duty_write on public.duty_assignments for all to authenticated
-  using (employee_id = public.my_employee_id() or public.has_perm('operation') or public.has_perm('staff'))
-  with check (employee_id = public.my_employee_id() or public.has_perm('operation') or public.has_perm('staff'));
+  using (employee_id = public.my_employee_id() or public.is_admin_manager())
+  with check (employee_id = public.my_employee_id() or public.is_admin_manager());
 
 drop policy if exists requests_select on public.leave_requests;
 create policy requests_select on public.leave_requests for select to authenticated using (
   employee_id = public.my_employee_id() or public.has_perm('approve') or public.has_perm('staff')
   or public.has_perm('worklog') or public.has_perm('attendance') or public.is_final_approver());
+-- 신청 작성: 본인은 승인 대기로만, 지정 관리자는 다른 직원 신청을 대신 작성하고
+-- 승인 완료 상태로 바로 등록할 수도 있다.
 drop policy if exists requests_insert on public.leave_requests;
 create policy requests_insert on public.leave_requests for insert to authenticated
-  with check (employee_id = public.my_employee_id() and status = 'pending');
+  with check ((employee_id = public.my_employee_id() and status = 'pending')
+    or public.is_admin_manager());
+-- 신청 수정: 지정 관리자는 누구 신청이든, 본인은 자기 승인 대기 신청만(상태 변경 불가).
+drop policy if exists requests_update on public.leave_requests;
+create policy requests_update on public.leave_requests for update to authenticated
+  using (public.is_admin_manager()
+    or (employee_id = public.my_employee_id() and status = 'pending'))
+  with check (public.is_admin_manager()
+    or (employee_id = public.my_employee_id() and status = 'pending'));
+-- 신청 삭제: 지정 관리자만.
+drop policy if exists requests_delete on public.leave_requests;
+create policy requests_delete on public.leave_requests for delete to authenticated
+  using (public.is_admin_manager());
 
 drop policy if exists operation_select on public.operation_weeks;
 create policy operation_select on public.operation_weeks for select to authenticated
@@ -288,7 +338,7 @@ returns void language plpgsql security definer set search_path = public, extensi
 begin
   update public.leave_requests set status = 'cancelled'
    where id = p_id and status in ('pending','approved')
-     and (employee_id = public.my_employee_id() or public.has_perm('staff'));
+     and (employee_id = public.my_employee_id() or public.is_admin_manager());
   if not found then raise exception '취소할 수 없는 신청이에요'; end if;
 end $$;
 
@@ -326,4 +376,4 @@ create policy leave_periods_select on public.leave_periods for select to authent
     or public.has_perm('worklog') or public.is_final_approver());
 drop policy if exists leave_periods_write on public.leave_periods;
 create policy leave_periods_write on public.leave_periods for all to authenticated
-  using (public.has_perm('staff')) with check (public.has_perm('staff'));
+  using (public.is_admin_manager()) with check (public.is_admin_manager());

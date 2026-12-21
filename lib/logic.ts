@@ -13,12 +13,20 @@ export interface Employee {
 export interface Settings {
   center_name: string; center_address: string; final_approver_id: string | null;
   operation_manager_id?: string | null;
+  admin_manager_id?: string | null;
   class_names: string[]; class_sizes?: Record<string, number>;
   airkorea_station: string; app_link: string;
   workday_hours: number; expense_rates: Record<string, number>;
 }
 export function operationManager(settings: Settings, employees: Employee[]): Employee | null {
   return employees.find(e => e.id === settings.operation_manager_id)
+    || employees.find(e => e.name === "이효숙" && e.position === "사무원")
+    || employees.find(e => e.name === "이효숙") || null;
+}
+// 전 직원 대리 관리(다른 사람 출결·휴가·근무)는 지정 관리자 한 명만 가능.
+// 설정에 지정이 없으면 이효숙 사무원(Lee)이 기본 관리자다.
+export function adminManager(settings: Settings, employees: Employee[]): Employee | null {
+  return employees.find(e => e.id === settings.admin_manager_id)
     || employees.find(e => e.name === "이효숙" && e.position === "사무원")
     || employees.find(e => e.name === "이효숙") || null;
 }

@@ -1,11 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, operationManager, remainingLeave, sortEmployees } from "@/lib/logic";
+import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, adminManager, operationManager, remainingLeave, sortEmployees } from "@/lib/logic";
 
 const blankPerms = { approve:false, attendance:false, operation:false, worklog:false, staff:false };
 
-export default function Admin({ employees: rawEmployees, settings, requests, reload }: any) {
+export default function Admin({ employees: rawEmployees, settings, requests, reload, me }: any) {
   const employees = sortEmployees(rawEmployees || []);
   const [form, setForm] = useState<any>({ name:"", position:"보육교사", work_start_date:"",
     leave_generated:0, leave_used_before:0, permissions:{...blankPerms} });
@@ -72,15 +72,16 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       center_name: set.center_name, center_address: set.center_address,
       final_approver_id: set.final_approver_id || null,
       operation_manager_id: set.operation_manager_id || operationManager(set, employees)?.id || null,
+      admin_manager_id: set.admin_manager_id || adminManager(set, employees)?.id || null,
       class_names: set.class_names, class_sizes: set.class_sizes || {},
       airkorea_station: set.airkorea_station,
       app_link: set.app_link, workday_hours: Number(set.workday_hours),
       expense_rates: set.expense_rates, updated_at: new Date().toISOString(),
     };
     let { error } = await supabase.from("settings").update(payload).eq("id", 1);
-    if (error && /(class_sizes|operation_manager_id)/.test(error.message)) {
+    if (error && /(class_sizes|operation_manager_id|admin_manager_id)/.test(error.message)) {
       // 아직 migration.sql 재실행 전이면 새 열만 빼고 저장 (담당자는 이효숙 기본값으로 표시됨)
-      delete payload.class_sizes; delete payload.operation_manager_id;
+      delete payload.class_sizes; delete payload.operation_manager_id; delete payload.admin_manager_id;
       ({ error } = await supabase.from("settings").update(payload).eq("id", 1));
       if (!error) { setMsg("설정을 저장했어요. 반별 현원·운영일지 담당자 저장은 Supabase에서 migration.sql을 다시 실행한 뒤 가능해요"); reload(); return; }
     }
@@ -150,6 +151,13 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         <option value="">지정 안 함 (이효숙 사무원 기본)</option>
         {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} {e.position}</option>)}
       </select>
+      <label>관리자 (전 직원 대리 관리, 한 명만)</label>
+      <select value={set.admin_manager_id || adminManager(set, employees)?.id || ""}
+        disabled={adminManager(settings, employees)?.id !== me?.id}
+        onChange={e=>setSet({...set,admin_manager_id:e.target.value||null})}>
+        {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} {e.position}</option>)}
+      </select>
+      <p className="muted">다른 직원 출결·휴가·당직을 대신 관리하는 건 이 관리자 한 명만 할 수 있어요. 관리자 변경도 본인만 가능해요.</p>
       <label>반 이름 (쉼표로 구분)</label>
       <input value={(set.class_names||[]).join(",")} onChange={e=>setSet({...set,class_names:e.target.value.split(",").map(s=>s.trim()).filter(Boolean)})} />
       <label>반별 현원 (운영일지 기본값)</label>
