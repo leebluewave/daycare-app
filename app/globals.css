@@ -323,12 +323,14 @@ table.monthly-table { table-layout: fixed; min-width: 920px; font-size: 11px; ba
 table.monthly-table th, table.monthly-table td { border-color: #666; padding: 2px 0; line-height: 1.2; white-space: pre-line; word-break: keep-all; }
 table.monthly-table .ms-col-pos { width: 8.5%; }
 table.monthly-table .ms-col-name { width: 6%; }
-table.monthly-table th.ms-head { background: #dbe7f5 !important; color: #1f3864 !important; font-size: 10.5px; }
+/* 평일 날짜 머리글은 노랑 계열 */
+table.monthly-table th.ms-head { background: #fdf0c2 !important; color: #7c5514 !important; font-size: 10.5px; }
 table.monthly-table td.ms-pos { background: #fdf6e7 !important; color: #463625 !important; font-size: 10px; }
 table.monthly-table td.ms-name { background: #fdf6e7 !important; color: #000 !important; font-weight: 700; }
-/* 주말 열: 토 연파랑, 일 연분홍 (머리글은 조금 진하게) */
-table.monthly-table td.ms-sat { background: #eaf2fb !important; }
-table.monthly-table td.ms-sun { background: #fdeef0 !important; }
+/* 주말·공휴일 열: 토 연파랑, 일·공휴일 연분홍 — 머리글부터 아래 칸까지 쭈욱 같은 색.
+   표시별 색 규칙이 이 아래에 있어 표시 있는 칸은 표시 색이 우선한다 */
+table.monthly-table td.ms-sat, .ms-legend-item.ms-sat { background: #c9def2 !important; }
+table.monthly-table td.ms-sun, .ms-legend-item.ms-sun { background: #f6c9c9 !important; }
 table.monthly-table th.ms-head.ms-sat { background: #c9def2 !important; color: #2f5b96 !important; }
 table.monthly-table th.ms-head.ms-sun { background: #f6c9c9 !important; color: #a32727 !important; }
 /* 표시별 색 (오늘 현황 칩과 같은 계열, 연한 배경 + 진한 글자) */

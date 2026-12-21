@@ -114,7 +114,15 @@ export function MonthlySheet({ month, employees, attendance, requests, settings}
 const [y, m] = month.split("-").map(Number);
 const days = eachDate(`${month}-01`, `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`);
 const dow = (d: string) => new Date(d + "T00:00:00").getDay();
-const weekendCls = (d: string) => dow(d) === 0? " ms-sun": dow(d) === 6? " ms-sat": "";
+// 공휴일(쉬는 날): 고정 공휴일 + 설날·추석·부처님오신날·대체공휴일(2025~2027)
+const FIXED_HOLIDAYS = new Set(["01-01", "03-01", "05-05", "06-06", "08-15", "10-03", "10-09", "12-25"]);
+const LUNAR_HOLIDAYS = new Set([
+"2025-01-28", "2025-01-29", "2025-01-30", "2025-05-06", "2025-10-05", "2025-10-06", "2025-10-07", "2025-10-08",
+"2026-02-16", "2026-02-17", "2026-02-18", "2026-05-24", "2026-05-25", "2026-09-24", "2026-09-25", "2026-09-26",
+"2027-02-05", "2027-02-06", "2027-02-07", "2027-02-08", "2027-05-13", "2027-10-14", "2027-10-15", "2027-10-16"]);
+const isHoliday = (d: string) => FIXED_HOLIDAYS.has(d.slice(5)) || LUNAR_HOLIDAYS.has(d);
+// 주말·공휴일 열은 머리글부터 아래 칸까지 쭈욱 같은 색 (일·공휴일 연분홍, 토 연파랑)
+const weekendCls = (d: string) => dow(d) === 0 || isHoliday(d)? " ms-sun": dow(d) === 6? " ms-sat": "";
 const clsOf = (type: string) => ({
 present: "ms-present", late: "ms-late", annual: "ms-annual",
 am_half: "ms-half", pm_half: "ms-half", hourly: "ms-half", trip: "ms-trip",
@@ -136,7 +144,8 @@ return a? { label: labelOf(a.status), cls: clsOf(a.status)}: { label: "", cls: "
 };
 const legend: [string, string][] = [["○ 출근", "ms-present"], ["△ 지각", "ms-late"], ["- 연차", "ms-annual"],
 ["오전/오후반차", "ms-half"], ["무급", "ms-unpaid"], ["경조", "ms-family"], ["병가", "ms-sick"],
-["공가", "ms-official"], ["산전산후", "ms-family"], ["동그라미 안 출: 출장", "ms-trip"]];
+["공가", "ms-official"], ["산전산후", "ms-family"], ["동그라미 안 출: 출장", "ms-trip"],
+["토요일", "ms-sat"], ["일요일·공휴일", "ms-sun"]];
 return <div className="form-page monthly-sheet">
 <style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <h2 className="monthly-title">{settings.center_name} {y}년 {m}월 출근부</h2>
