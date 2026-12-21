@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { addDays, dustGrade, mondayOf, todayStr, weekday } from "@/lib/logic";
 import { OperationLog, OperationLogDay, Stamp } from "./print";
@@ -13,6 +13,23 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
   const days = Array.from({ length: 6 }, (_, i) => addDays(week, i));
   const visibleDays = mode === "day" ? [dayDate] : days;
   const pickDay = (d: string) => { if (!d) return; setDayDate(d); setWeek(mondayOf(d)); };
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (mode !== "day") return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, select")) { touchStart.current = null; return; }
+    const touch = e.touches[0];
+    touchStart.current = { x: touch.clientX, y: touch.clientY };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    if (mode !== "day" || !touchStart.current) return;
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - touchStart.current.x;
+    const dy = touch.clientY - touchStart.current.y;
+    touchStart.current = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    pickDay(addDays(dayDate, dx < 0 ? 1 : -1));
+  };
 
   async function load(w = week) {
     const { data: row } = await supabase.from("operation_weeks").select("data").eq("week_start", w).maybeSingle();
@@ -57,7 +74,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
       .upsert({ week_start: week, data, updated_at: new Date().toISOString() });
     setMsg(error ? error.message : "저장했어요");
   }
-  return <div>
+  return <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
     <div className="card">
       <div className="row">
         <button className={mode === "day" ? "sel" : ""} onClick={() => { setMode("day"); pickDay(dayDate); }}>하루씩 보기</button>
@@ -81,6 +98,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
           : <OperationLog weekStart={week} data={data} settings={settings} duty={duty} employees={employees} />)}>
           {mode === "day" ? "하루 인쇄·PDF" : "인쇄·PDF"}</button>
       </div>
+      {mode === "day" && <p className="muted">옆으로 밀면 전날·다음날로 이동해요</p>}
       {msg && <p className="muted">{msg}</p>}
       <div className="grid2">
         <div><label>입소 영유아 성명(반명)</label>
