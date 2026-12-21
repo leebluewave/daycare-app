@@ -46,7 +46,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   async function issue(emp: Employee) {
     const { data, error } = await supabase.rpc("issue_invite_code", { p_employee_id: emp.id });
     if (error) { setMsg(error.message); return; }
-    setInvite(`[${settings.center_name}] ${emp.name} 선생님, 근태 앱 초대예요.\n`
+    setInvite(`[${settings.center_name}] ${emp.position} ${emp.name} 선생님, 근태 앱 초대예요.\n`
       + (settings.app_link ? `앱 링크: ${settings.app_link}\n` : "")
       + `링크를 열고 가입한 뒤 초대 코드 ${data} 를 입력해주세요. 코드는 한 번만 쓸 수 있어요.`);
     reload();
@@ -105,7 +105,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         <span className="row">
           <button onClick={()=>setForm({...e, work_start_date:e.work_start_date||""})}>수정</button>
           <button onClick={()=>issue(e)}>초대 코드 발급</button>
-          <button onClick={async()=>{ if(confirm(`${e.name} 직원을 지울까요? 기록도 함께 지워져요`)) {
+          <button onClick={async()=>{ if(confirm(`${e.position} ${e.name} 직원을 지울까요? 기록도 함께 지워져요`)) {
             const {error}=await supabase.from("employees").delete().eq("id",e.id);
             setMsg(error?error.message:"지웠어요"); reload(); }}}>삭제</button>
         </span></div>)}

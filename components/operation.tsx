@@ -148,7 +148,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
         <label>{slot === "morning" ? "오전 당직" : "오후 당직"}</label>
         <div className="row">{duty.filter((x:any)=>x.work_date===d&&x.slot===slot)
           .map((x:any)=>employees.find((e:any)=>e.id===x.employee_id)).filter(Boolean)
-          .map((e:any)=><span key={e.id}>{e.name}(인) <Stamp emp={e} /></span>)}
+          .map((e:any)=><span key={e.id}>{e.position} {e.name}(인) <Stamp emp={e} /></span>)}
           {duty.filter((x:any)=>x.work_date===d&&x.slot===slot).length === 0 &&
             <span className="muted">없음</span>}</div>
       </div>)}
