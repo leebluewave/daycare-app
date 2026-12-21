@@ -11,13 +11,13 @@ return <span className={cls}>{emp.name}</span>;
 const blue = { background: "#dbe5f1"} as const; // 휴가신청서·근무상황부 라벨 (연파랑)
 const peach = { background: "#f6c39a"} as const; // 운영일지 라벨 (살구)
 const peachLight = { background: "#fbe0cb"} as const;
-const grayBand = { background: "#f2f2f2"} as const; // 출장신청서 띠
+const grayBand = { background: "#eeeeee"} as const; // 출장신청서 띠 (기준 양식 연회색)
 
-function Approval({ emp, approver, approved, label = "담당", headStyle}: any) {
+function Approval({ emp, approver, approved, label = "담당", headStyle, nameText}: any) {
 return <table className="sheet approval"><tbody>
 <tr><th rowSpan={2} style={{ width: 26,...(headStyle || {})}}>결<br/>재</th>
 <th style={headStyle}>{label}</th><th style={headStyle}>원장</th></tr>
-<tr><td className="approval-cell"><Stamp emp={emp} small /></td>
+<tr><td className="approval-cell">{nameText? (emp?.name || ""): <Stamp emp={emp} small />}</td>
 <td className="approval-cell">{approved? <Stamp emp={approver} small />: ""}</td></tr>
 </tbody></table>;
 }
@@ -69,40 +69,41 @@ export function TripForm({ req, emp, approver, settings}: any) {
 const t = req.trip || {}; const c = t.calc || {};
 const amounts: [string, number][] = [["교통비", c.transport || 0], ["일비", c.daily || 0],
 ["식비", c.meal || 0], ["숙박비", c.lodging || 0]];
-return <div className="form-page">
+return <div className="form-page trip-page">
 <style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
-<div className="form-head">
-<h1 className="form-title" style={{ fontSize: 23}}>개인출장신청 및 여비정산신청서</h1>
-<Approval emp={emp} approver={approver} approved={req.status === "approved"} label="담당자" />
+<div className="form-head trip-head">
+<h1 className="form-title trip-title">개인출장신청 및 여비정산신청서</h1>
+<Approval emp={emp} approver={approver} approved={req.status === "approved"} label="담당자" nameText />
 </div>
-<table className="sheet form-table"><colgroup>
-<col style={{ width: "9%"}} /><col style={{ width: "15%"}} /><col style={{ width: "13%"}} />
-<col style={{ width: "12%"}} /><col style={{ width: "10%"}} /><col style={{ width: "11%"}} />
-<col style={{ width: "30%"}} /></colgroup><tbody>
-<tr><td colSpan={7} className="l" style={grayBand}>　다음과 같이 출장을 명함.</td></tr>
-<tr><th>직 급</th><th>성 명</th><th colSpan={2}>출장지</th><th colSpan={2}>출장목적</th><th>서 명</th></tr>
-<tr style={{ height: 52}}><td>{emp?.position}</td><td>{emp?.name}</td><td colSpan={2}>{t.destination}</td>
-<td colSpan={2}>{req.reason}</td><td><Stamp emp={emp} small /></td></tr>
-<tr><th colSpan={7} style={grayBand}>여비정산신청내역 및 출장복명내용</th></tr>
-<tr><th rowSpan={2}>출<br/>장<br/>복<br/>명<br/>서</th><th>일시 및 장소</th>
-<td colSpan={5} className="l" style={{ height: 64}}>
+<table className="sheet form-table trip-table"><colgroup>
+<col style={{ width: "9.2%"}} /><col style={{ width: "10.5%"}} /><col style={{ width: "7.1%"}} />
+<col style={{ width: "10.5%"}} /><col style={{ width: "10.4%"}} /><col style={{ width: "9.8%"}} />
+<col style={{ width: "10.5%"}} /><col style={{ width: "24.2%"}} /><col style={{ width: "7.8%"}} />
+</colgroup><tbody>
+<tr className="trip-r-band"><td colSpan={9} className="l" style={grayBand}><b>【출장신청】</b>　다음과 같이 출장을 명함.</td></tr>
+<tr className="trip-r-head"><th>직　급</th><th>성　명</th><th colSpan={2}>출장지</th><th colSpan={4}>출장목적</th><th>서　명</th></tr>
+<tr className="trip-r-data"><td>{emp?.position}</td><td>{emp?.name}</td><td colSpan={2}>{t.destination}</td>
+<td colSpan={4}>{req.reason}</td><td><Stamp emp={emp} small /></td></tr>
+<tr className="trip-r-band"><th colSpan={9} style={grayBand}>여비정산신청내역 및 출장복명내용</th></tr>
+<tr className="trip-r-when"><th rowSpan={2} className="trip-vlabel">출<br/>장<br/>복<br/>명<br/>서</th><th colSpan={2}>일시 및 장소</th>
+<td colSpan={6} className="l top trip-content">
 {fmtDate(req.start_date)}({weekday(req.start_date)}){req.end_date!== req.start_date? ` ~ ${fmtDate(req.end_date)}(${weekday(req.end_date)})`: ""}
 {req.start_time? ` ${req.start_time}~`: ""}<br />{t.address || t.destination || ""}</td></tr>
-<tr><th>수행사항</th><td colSpan={5} className="l" style={{ height: 130}}>{t.report || req.handover || ""}</td></tr>
-<tr><th rowSpan={6}><u>운 임</u></th><th><u>일 자</u></th><th><u>교통편</u></th><th><u>출발지</u></th>
-<th><u>도착지</u></th><th><u>등 급</u></th><th><u>금 액</u></th></tr>
+<tr className="trip-r-report"><th colSpan={2}>수행사항</th><td colSpan={6} className="l top trip-content">{t.report || req.handover || ""}</td></tr>
+<tr className="trip-r-fare-head"><th rowSpan={6} className="trip-vlabel"><u>운　임</u></th><th colSpan={2}><u>일　자</u></th><th><u>교통편</u></th><th><u>출발지</u></th>
+<th><u>도착지</u></th><th><u>등　급</u></th><th colSpan={2}><u>금　액</u></th></tr>
 {amounts.map(([label, amt], i) =>
-<tr key={label} style={{ height: 30}}>
-<td>{i === 0? `${Number(req.start_date.slice(5, 7))}월${Number(req.start_date.slice(8))}일`: ""}</td>
+<tr key={label} className="trip-r-fare">
+<td colSpan={2}>{i === 0? `${Number(req.start_date.slice(5, 7))}월${Number(req.start_date.slice(8))}일`: ""}</td>
 <td>{i === 0? (t.transportMode === "car"? "자가": "대중교통"): ""}</td>
 <td>{i === 0? settings.center_name: ""}</td>
 <td>{i === 0? (t.destination || ""): ""}</td>
 <td>{i === 0 && t.distanceKm? `${t.distanceKm}km`: ""}</td>
-<td>{label} {won(amt)}</td></tr>)}
-<tr style={{ height: 30}}><td colSpan={5}></td><td>합계 {won(c.total || 0)}</td></tr>
-<tr><td colSpan={7} className="form-foot">
-<p className="l">「공무원여비규정」제16조 제1항 및 제2항의 규정에 의하여 관계서류를 첨부하여 위와 같이<br />여비의 정산을 신청합니다.</p>
-<p>{fmtDate(req.created_at?.slice(0, 10))}</p>
+<td colSpan={2}>{label}{label === "교통비"? "": " "}{won(amt)}</td></tr>)}
+<tr className="trip-r-fare"><td colSpan={6}></td><td colSpan={2}>합계 {won(c.total || 0)}</td></tr>
+<tr className="trip-r-foot"><td colSpan={9} className="form-foot trip-foot">
+<p className="l">「공무원여비규정」제16조 제1항 및 <u>제2항</u>의 규정에 의하여 관계서류를 첨부하여 위와 같이<br />여비의 정산을 신청합니다.</p>
+<p className="trip-foot-date">{fmtDate(req.created_at?.slice(0, 10))}</p>
 <p className="sign-line">신청인 성명　{emp?.name} (인) <Stamp emp={emp} small /></p>
 </td></tr>
 </tbody></table>

@@ -50,7 +50,7 @@ table.sheet td.l, table.sheet th.l { text-align: left; }
   /* 화면 요소는 전부 숨기고 인쇄 영역만 보이게 (고정 하단 탭 반복 방지) */
   body > *:not(.print-area), .screen, nav.bottom, .drawer, .modal, header.top { display: none !important; }
   .print-area { display: block !important; position: static !important; color: #000 !important; background: #fff !important; }
-  .print-area * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-area *, .print-area table.sheet th, .print-area table.sheet td { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   /* 양식이 A4 한 장을 꽉 채우게: 페이지 높이만큼 늘리고 표가 남은 높이를 차지 */
   .form-page { padding: 10mm 12mm; height: 100vh; display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid; }
   .form-page > table.sheet { flex: 1 1 auto; }
@@ -131,4 +131,35 @@ table.sched-print th, table.sched-print td { height: 13px; padding: 1px; }
 @media print {
   .sched-print-page { width: 100%; page: sched-landscape; }
   @page sched-landscape { size: A4 landscape; margin: 0; }
+}
+
+/* 개인출장신청 및 여비정산신청서: 기준 양식 구도·색감 */
+.trip-head { align-items: flex-end; }
+.trip-title { font-size: 23px; margin: 0 0 18px; padding-left: 7%; letter-spacing: .5px; white-space: nowrap; }
+.trip-head table.sheet.approval { width: 24%; min-width: 168px; margin-bottom: 14px; font-size: 12.5px; }
+.trip-head table.sheet.approval th, .trip-head table.sheet.approval td { border-color: #222; padding: 5px 4px; }
+.trip-head table.sheet.approval .approval-cell { height: 50px; }
+table.trip-table { table-layout: fixed; font-size: 13.5px; border: 1.5px solid #222; }
+table.trip-table th, table.trip-table td { border-color: #222; padding: 6px 7px; height: auto; font-weight: 400; }
+table.trip-table th { font-weight: 400; }
+table.trip-table .trip-r-band td, table.trip-table .trip-r-band th { font-size: 15px; padding: 10px 12px; }
+table.trip-table .trip-r-band th { font-weight: 700; }
+table.trip-table .trip-r-head th { padding: 8px 4px; }
+table.trip-table .trip-vlabel { line-height: 2.1; font-size: 14px; }
+table.trip-table .trip-content { padding: 10px 12px; line-height: 1.55; }
+table.trip-table .trip-foot { padding: 24px 26px 18px !important; line-height: 1.9; vertical-align: top; }
+table.trip-table .trip-foot-date { margin-top: 34px; }
+table.trip-table .trip-foot .sign-line { margin-top: 6px; }
+@media print {
+  /* 기준 양식처럼 좌우·위아래 여백을 두고 표가 남은 높이를 꽉 채움 */
+  .form-page.trip-page { padding: 15mm 17mm 13mm; }
+  table.trip-table { height: 100%; }
+  table.trip-table .trip-r-band { height: 5.2%; }
+  table.trip-table .trip-r-head { height: 4.6%; }
+  table.trip-table .trip-r-data { height: 8.4%; }
+  table.trip-table .trip-r-when { height: 11%; }
+  table.trip-table .trip-r-report { height: 16.5%; }
+  table.trip-table .trip-r-fare-head { height: 5%; }
+  table.trip-table .trip-r-fare { height: 5.4%; }
+  table.trip-table .trip-r-foot { height: 17.3%; }
 }
