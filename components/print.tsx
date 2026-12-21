@@ -113,28 +113,47 @@ return <div className="form-page trip-page">
 export function MonthlySheet({ month, employees, attendance, requests, settings}: any) {
 const [y, m] = month.split("-").map(Number);
 const days = eachDate(`${month}-01`, `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`);
-const mark = (empId: string, date: string) => {
+const dow = (d: string) => new Date(d + "T00:00:00").getDay();
+const weekendCls = (d: string) => dow(d) === 0? " ms-sun": dow(d) === 6? " ms-sat": "";
+const clsOf = (type: string) => ({
+present: "ms-present", late: "ms-late", annual: "ms-annual",
+am_half: "ms-half", pm_half: "ms-half", hourly: "ms-half", trip: "ms-trip",
+unpaid: "ms-unpaid", family_event: "ms-family", sick: "ms-sick",
+official: "ms-official", maternity: "ms-family",
+} as Record<string, string>)[type] || "";
+const labelOf = (type: string) => ({
+annual: "-", am_half: "오전\n반차", pm_half: "오후\n반차", hourly: "시간\n연차",
+unpaid: "무급", family_event: "경조", sick: "병가", official: "공가", maternity: "산전\n산후",
+} as Record<string, string>)[type] ?? ATT_LABEL[type] ?? "";
+const mark = (empId: string, date: string): { label: string; cls: string; trip?: boolean } => {
 const req = requests.find((r: LeaveRequest) => r.employee_id === empId && r.status === "approved"
 && r.start_date <= date && r.end_date >= date);
-if (req) {
-if (req.type === "trip") return <span style={{ border: "1px solid #000", borderRadius: "50%", padding: "1px 3px"}}>출</span>;
-const map: Record<string, string> = { annual: "-", am_half: "오전반차", pm_half: "오후반차", hourly: "시간연차",
-unpaid: "무급", family_event: "경조", sick: "병가", official: "공가", maternity: "산전산후"};
-return map[req.type] || "";
-}
+if (req) return req.type === "trip"
+? { label: "출", cls: clsOf("trip"), trip: true}
+: { label: labelOf(req.type), cls: clsOf(req.type)};
 const a = attendance.find((x: any) => x.employee_id === empId && x.work_date === date);
-return a? ATT_LABEL[a.status] || "": "";
+return a? { label: labelOf(a.status), cls: clsOf(a.status)}: { label: "", cls: ""};
 };
-return <div className="form-page">
+const legend: [string, string][] = [["○ 출근", "ms-present"], ["△ 지각", "ms-late"], ["- 연차", "ms-annual"],
+["오전/오후반차", "ms-half"], ["무급", "ms-unpaid"], ["경조", "ms-family"], ["병가", "ms-sick"],
+["공가", "ms-official"], ["산전산후", "ms-family"], ["동그라미 안 출: 출장", "ms-trip"]];
+return <div className="form-page monthly-sheet">
 <style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
-<h2 style={{ textAlign: "center"}}>{settings.center_name} {y}년 {m}월 출근부</h2>
-<table className="sheet" style={{ fontSize: 10}}><thead>
-<tr><th>직급</th><th>성명</th>{days.map(d => <th key={d} style={{ color: [0, 6].includes(new Date(d + "T00:00:00").getDay())? "#c0392b": "#000"}}>
+<h2 className="monthly-title">{settings.center_name} {y}년 {m}월 출근부</h2>
+<table className="sheet monthly-table"><colgroup>
+<col className="ms-col-pos" /><col className="ms-col-name" />
+{days.map(d => <col key={d} />)}</colgroup><thead>
+<tr><th className="ms-head">직급</th><th className="ms-head">성명</th>
+{days.map(d => <th key={d} className={`ms-head${weekendCls(d)}`}>
 {Number(d.slice(8))}<br />{weekday(d)}</th>)}</tr></thead>
-<tbody>{sortEmployees(employees).map((e: Employee) => <tr key={e.id}><td>{e.position}</td><td>{e.name}</td>
-{days.map(d => <td key={d}>{mark(e.id, d)}</td>)}</tr>)}</tbody>
+<tbody>{sortEmployees(employees).map((e: Employee) => <tr key={e.id}>
+<td className="ms-pos">{e.position}</td><td className="ms-name">{e.name}</td>
+{days.map(d => { const mk = mark(e.id, d);
+return <td key={d} className={`${mk.cls}${weekendCls(d)}`}>
+{mk.trip? <span className="ms-trip-mark">출</span>: mk.label}</td>; })}</tr>)}</tbody>
 </table>
-<p className="muted">○ 출근 · △ 지각 · - 연차 · 오전/오후반차 · 무급 · 경조 · 병가 · 공가 · 산전산후 · 동그라미 안 출: 출장</p>
+<p className="monthly-legend">{legend.map(([label, cls]) =>
+<span key={label} className={`ms-legend-item ${cls}`}>{label}</span>)}</p>
 </div>;
 }
 

@@ -285,3 +285,44 @@ button.ledger-name-btn { display: flex; width: 100%; align-items: center; gap: 1
 .ledger-prev { margin-top: 14px; }
 .ledger-prev-row { border-top: 1px dashed #e6d5b8; padding: 8px 0 2px; font-size: 14px; }
 @media print { .ledger-list { display: none !important; } }
+
+/* 월별 출근부: A4 가로 한 장(16명 전원) + 표시별 연한 색, 흰 종이 고정 */
+.monthly-title { text-align: center; font-size: 20px; margin: 0 0 8px; color: #000; }
+table.monthly-table { table-layout: fixed; min-width: 920px; font-size: 11px; background: #fff !important; color: #000 !important; }
+table.monthly-table th, table.monthly-table td { border-color: #666; padding: 2px 0; line-height: 1.2; white-space: pre-line; word-break: keep-all; }
+table.monthly-table .ms-col-pos { width: 8.5%; }
+table.monthly-table .ms-col-name { width: 6%; }
+table.monthly-table th.ms-head { background: #dbe7f5 !important; color: #1f3864 !important; font-size: 10.5px; }
+table.monthly-table td.ms-pos { background: #fdf6e7 !important; color: #463625 !important; font-size: 10px; }
+table.monthly-table td.ms-name { background: #fdf6e7 !important; color: #000 !important; font-weight: 700; }
+/* 주말 열: 토 연파랑, 일 연분홍 (머리글은 조금 진하게) */
+table.monthly-table td.ms-sat { background: #eaf2fb !important; }
+table.monthly-table td.ms-sun { background: #fdeef0 !important; }
+table.monthly-table th.ms-head.ms-sat { background: #c9def2 !important; color: #2f5b96 !important; }
+table.monthly-table th.ms-head.ms-sun { background: #f6c9c9 !important; color: #a32727 !important; }
+/* 표시별 색 (오늘 현황 칩과 같은 계열, 연한 배경 + 진한 글자) */
+table.monthly-table td.ms-present, .ms-legend-item.ms-present { background: #dcefd8 !important; color: #2e6b34 !important; font-weight: 700; }
+table.monthly-table td.ms-late, .ms-legend-item.ms-late { background: #fdf0c2 !important; color: #8a6508 !important; font-weight: 700; }
+table.monthly-table td.ms-annual, .ms-legend-item.ms-annual { background: #dbe7f7 !important; color: #2f5b96 !important; font-weight: 700; }
+table.monthly-table td.ms-half, .ms-legend-item.ms-half { background: #d8f0ee !important; color: #1f6f6a !important; font-weight: 700; font-size: 9px; }
+table.monthly-table td.ms-trip, .ms-legend-item.ms-trip { background: #e4e0f5 !important; color: #55449c !important; font-weight: 700; }
+table.monthly-table td.ms-unpaid, .ms-legend-item.ms-unpaid { background: #ece5da !important; color: #6f5f4a !important; font-weight: 700; }
+table.monthly-table td.ms-family, .ms-legend-item.ms-family { background: #fbe3e8 !important; color: #9c3a54 !important; font-weight: 700; }
+table.monthly-table td.ms-sick, .ms-legend-item.ms-sick { background: #fde6d2 !important; color: #9a5a1e !important; font-weight: 700; }
+table.monthly-table td.ms-official, .ms-legend-item.ms-official { background: #e8e2f2 !important; color: #5f4b8b !important; font-weight: 700; }
+.ms-trip-mark { display: inline-flex; align-items: center; justify-content: center;
+  width: 17px; height: 17px; border: 1.5px solid #55449c; border-radius: 50%; font-size: 10px; line-height: 1; }
+.monthly-legend { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 7px 0 0; font-size: 10px; color: #000; }
+.ms-legend-item { border: 1px solid #bbb; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+@media print {
+  /* 한 장 고정: 페이지 높이 안에 제목+표(머리글+16행)+범례가 다 들어가게 행 높이를 나눠 갖는다 */
+  .form-page.monthly-sheet { height: 100vh; max-height: 100vh; overflow: hidden;
+    padding: 7mm 8mm 6mm; page: monthly-landscape;
+    page-break-inside: avoid; break-inside: avoid; }
+  @page monthly-landscape { size: A4 landscape; margin: 0; }
+  .monthly-sheet .monthly-title { font-size: 19px; margin-bottom: 6px; }
+  table.monthly-table { min-width: 0; width: 100%; height: 100%; flex: 1 1 auto; font-size: 10px; }
+  table.monthly-table th, table.monthly-table td { padding: 1px 0; }
+  table.monthly-table thead { display: table-row-group; } /* 머리글 반복으로 두 장 되는 것 방지 */
+  .monthly-legend { margin-top: 5px; font-size: 9.5px; }
+}
