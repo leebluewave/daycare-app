@@ -247,3 +247,29 @@ td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a; }
 .chip.c-official { background: #e8e2f2 !important; color: #5f4b8b; border-color: #d2c6e6; }
 .chip.c-unpaid { background: #ece5da !important; color: #6f5f4a; border-color: #d8cbb6; }
 .chip.c-none { background: #f0eadd !important; color: #9a8a72; border-color: #e0d4bd; }
+
+/* 연차 대장: 이름 목록 -> 눌러서 펼치는 상세 */
+.ledger-list { display: grid; gap: 8px; }
+.ledger-item { background: #fdf6e7 !important; color: #463625;
+  border: 1px solid #ecdcbd; border-radius: 14px; overflow: hidden; }
+button.ledger-name-btn { display: flex; width: 100%; align-items: center; gap: 10px;
+  text-align: left; background: transparent !important; border: 0; border-radius: 0;
+  padding: 12px 14px; min-height: 56px; color: #463625; }
+.ledger-name-main { flex: 1; min-width: 0; }
+.ledger-name-main b { font-size: 17px; }
+.ledger-name-sub { display: block; color: #8a765c; font-size: 12px; margin-top: 2px; }
+.ledger-remain-pill { flex: none; border-radius: 999px; padding: 4px 12px;
+  font-weight: 800; font-size: 14px; border: 1px solid transparent; white-space: nowrap; }
+.ledger-remain-pill.remain-ok { background: #d9efdd !important; border-color: #b7dcb0; color: #2e6b34; }
+.ledger-remain-pill.remain-low { background: #fdeec9 !important; border-color: #eed98f; color: #8a6508; }
+.ledger-remain-pill.remain-neg { background: #f6c9c9 !important; border-color: #e5a3a3; color: #8b1a1a; }
+.ledger-chevron { flex: none; color: #8a765c; font-size: 13px; }
+.ledger-detail { padding: 10px 14px 14px; border-top: 1px dashed #e6d5b8; }
+.ledger-hist-title { font-size: 13px; font-weight: 700; color: #7d6a52; margin: 8px 0 4px; }
+.ledger-next { margin-top: 12px; background: #e8f0fa !important; border: 1px solid #b9d0ee;
+  border-radius: 12px; padding: 10px 12px; }
+.ledger-next b { font-size: 16px; color: #2f5b96; }
+.ledger-next-diff { margin-left: 8px; font-size: 13px; font-weight: 700; color: #2e6b34; }
+.ledger-prev { margin-top: 14px; }
+.ledger-prev-row { border-top: 1px dashed #e6d5b8; padding: 8px 0 2px; font-size: 14px; }
+@media print { .ledger-list { display: none !important; } }
