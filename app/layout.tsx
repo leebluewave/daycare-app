@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   other: { "color-scheme": "light only", "supported-color-schemes": "light" },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#fdf6ea", colorScheme: "light" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f2e6d0", colorScheme: "light" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="ko"><body>{children}</body></html>;
 }
