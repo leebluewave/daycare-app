@@ -90,7 +90,7 @@ export default function Admin({ employees, settings, requests, reload }: any) {
     </div>
 
     <div className="card"><h3>직원 목록 ({employees.length}명)</h3>
-      {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f0e2c8",padding:"8px 0"}}>
+      {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
         <span><b>{e.name}</b> {e.position} · 남은 연차 {remainingLeave(e, requests)}일
           {e.auth_user_id ? " · 가입 완료" : " · 미가입"}</span>
         <span className="row">
