@@ -1,5 +1,5 @@
 -- 충남경찰청어린이집 근태 웹앱: Supabase SQL Editor에 전체 붙여넣고 Run
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists public.settings (
   id int primary key default 1 check (id = 1),
@@ -99,16 +99,16 @@ create table if not exists public.operation_weeks (
 
 -- helpers
 create or replace function public.my_employee_id() returns uuid
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, extensions as $$
   select id from public.employees where auth_user_id = auth.uid() and active limit 1
 $$;
 create or replace function public.has_perm(p text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, extensions as $$
   select coalesce((select (permissions ->> p)::boolean from public.employees
     where auth_user_id = auth.uid() and active limit 1), false)
 $$;
 create or replace function public.is_final_approver() returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, extensions as $$
   select exists (select 1 from public.settings s join public.employees e on e.id = s.final_approver_id
     where s.id = 1 and e.auth_user_id = auth.uid() and e.active)
 $$;
@@ -152,7 +152,7 @@ create policy employees_delete on public.employees for delete to authenticated
 --  JWT 역할로 구분한다. 일반 로그인 사용자는 session_user=authenticator,
 --  JWT 역할=authenticated라 아래 조건에 걸리지 않는다.)
 create or replace function public.guard_employee_self_update() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 begin
   if session_user in ('postgres', 'supabase_admin', 'service_role')
      or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role' then
@@ -223,7 +223,7 @@ create policy operation_write on public.operation_weeks for all to authenticated
 
 -- 첫 관리자 등록: 연결된 직원이 아무도 없을 때만
 create or replace function public.bootstrap_admin(p_name text, p_position text)
-returns uuid language plpgsql security definer set search_path = public as $$
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
 declare v_id uuid;
 begin
   if auth.uid() is null then raise exception '로그인이 필요해요'; end if;
@@ -239,26 +239,26 @@ begin
 end $$;
 
 create or replace function public.issue_invite_code(p_employee_id uuid)
-returns text language plpgsql security definer set search_path = public as $$
+returns text language plpgsql security definer set search_path = public, extensions as $$
 declare v_code text;
 begin
   if not public.has_perm('staff') then raise exception '관리자만 초대 코드를 발급할 수 있어요'; end if;
   v_code := upper(substr(md5(gen_random_uuid()::text), 1, 8));
   update public.employees set auth_user_id = null where id = p_employee_id;
   insert into public.invite_codes (employee_id, code_hash)
-  values (p_employee_id, encode(digest(v_code, 'sha256'), 'hex'))
+  values (p_employee_id, encode(extensions.digest(v_code, 'sha256'), 'hex'))
   on conflict (employee_id) do update set code_hash = excluded.code_hash, created_at = now();
   return v_code;
 end $$;
 
 create or replace function public.redeem_invite_code(p_code text)
-returns uuid language plpgsql security definer set search_path = public as $$
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
 declare v_emp uuid;
 begin
   if auth.uid() is null then raise exception '로그인이 필요해요'; end if;
   if public.my_employee_id() is not null then raise exception '이미 연결된 계정이에요'; end if;
   select employee_id into v_emp from public.invite_codes
-   where code_hash = encode(digest(upper(trim(p_code)), 'sha256'), 'hex');
+   where code_hash = encode(extensions.digest(upper(trim(p_code)), 'sha256'), 'hex');
   if v_emp is null then raise exception '초대 코드가 맞지 않아요'; end if;
   update public.employees set auth_user_id = auth.uid() where id = v_emp and auth_user_id is null;
   if not found then raise exception '이미 사용된 초대 코드예요'; end if;
@@ -268,7 +268,7 @@ begin
 end $$;
 
 create or replace function public.decide_request(p_id uuid, p_approve boolean)
-returns void language plpgsql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
   if p_approve and not public.is_final_approver() then
     raise exception '최종 결재자만 승인할 수 있어요';
@@ -284,7 +284,7 @@ begin
 end $$;
 
 create or replace function public.cancel_request(p_id uuid)
-returns void language plpgsql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
   update public.leave_requests set status = 'cancelled'
    where id = p_id and status in ('pending','approved')
