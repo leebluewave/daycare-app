@@ -369,7 +369,7 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
       </div>;
     })}</div>
     {edit && <div className="modal"><div>
-      <h3>{edit.emp.position} {edit.emp.name} 연차 기간 수정 (예외)</h3>
+      <h3><span className="muted" style={{fontSize:"inherit",fontWeight:400}}>{edit.emp.position}</span> {edit.emp.name} 연차 기간 수정 (예외)</h3>
       <label>기간 시작</label>
       <input type="date" value={edit.period_start} onChange={e=>setEdit({...edit,period_start:e.target.value})} />
       <label>기간 종료</label>
