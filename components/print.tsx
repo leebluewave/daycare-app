@@ -1,5 +1,5 @@
 "use client";
-import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, sortEmployees} from "@/lib/logic";
+import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, operationManager, sortEmployees} from "@/lib/logic";
 
 export function Stamp({ emp, small}: { emp?: Employee | null; small?: boolean}) {
 if (!emp) return null;
@@ -228,7 +228,7 @@ return <div className="form-page op-week">
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "12%"}}>
 어린이집 운영일지　({md(days[0])} ~ {md(days[5])})　{Number(days[0].slice(5, 7))}월 {weekNo}주</h1>
-<Approval label="담당" headStyle={peach} />
+<Approval emp={operationManager(settings, employees)} label="담당" headStyle={peach} />
 </div>
 <table className="sheet op-table"><colgroup>
 <col style={{ width: "3.5%" }} /><col style={{ width: "3.5%" }} />
@@ -291,7 +291,7 @@ return <div className="form-page op-day">
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "18%"}}>
 어린이집 운영일지　({md(date)} {weekday(date)}요일)</h1>
-<Approval label="담당" headStyle={peach} />
+<Approval emp={operationManager(settings, employees)} label="담당" headStyle={peach} />
 </div>
 <table className="sheet op-table"><colgroup>
 <col style={{ width: "20%"}} /><col /><col /><col /><col /><col />

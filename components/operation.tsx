@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { addDays, dustGrade, effectiveClass, mondayOf, todayStr, weekday } from "@/lib/logic";
+import { addDays, dustGrade, effectiveClass, mondayOf, operationManager, todayStr, weekday } from "@/lib/logic";
 import { OperationLog, OperationLogDay, Stamp } from "./print";
 
 export default function Operation({ settings, employees, duty, setPrint }: any) {
@@ -12,6 +12,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
   const [msg, setMsg] = useState("");
   const days = Array.from({ length: 6 }, (_, i) => addDays(week, i));
   const visibleDays = mode === "day" ? [dayDate] : days;
+  const manager = operationManager(settings, employees);
   const pickDay = (d: string) => { if (!d) return; setDayDate(d); setWeek(mondayOf(d)); };
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const onTouchStart = (e: React.TouchEvent) => {
@@ -98,6 +99,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
           : <OperationLog weekStart={week} data={data} settings={settings} duty={duty} employees={employees} />)}>
           {mode === "day" ? "하루 인쇄·PDF" : "인쇄·PDF"}</button>
       </div>
+      <p className="muted">결재 담당: {manager ? <><b>{manager.name}</b> {manager.position} <Stamp emp={manager} /></> : "지정 안 됨"}</p>
       {mode === "day" && <p className="muted">옆으로 밀면 전날·다음날로 이동해요</p>}
       <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       {msg && <p className="muted">{msg}</p>}

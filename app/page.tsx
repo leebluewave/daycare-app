@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS: Settings = {
   center_name: "충남경찰청어린이집",
   center_address: "충청남도 예산군 삽교읍 청사로 201",
   final_approver_id: null,
+  operation_manager_id: null,
   class_names: ["봄","여름","가을","겨울"],
   class_sizes: { "봄": 10, "여름": 11, "가을": 8, "겨울": 21 },
   airkorea_station: "삽교읍",

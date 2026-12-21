@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, remainingLeave, sortEmployees } from "@/lib/logic";
+import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, operationManager, remainingLeave, sortEmployees } from "@/lib/logic";
 
 const blankPerms = { approve:false, attendance:false, operation:false, worklog:false, staff:false };
 
@@ -55,17 +55,18 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
     const payload: any = {
       center_name: set.center_name, center_address: set.center_address,
       final_approver_id: set.final_approver_id || null,
+      operation_manager_id: set.operation_manager_id || operationManager(set, employees)?.id || null,
       class_names: set.class_names, class_sizes: set.class_sizes || {},
       airkorea_station: set.airkorea_station,
       app_link: set.app_link, workday_hours: Number(set.workday_hours),
       expense_rates: set.expense_rates, updated_at: new Date().toISOString(),
     };
     let { error } = await supabase.from("settings").update(payload).eq("id", 1);
-    if (error && /class_sizes/.test(error.message)) {
-      // 아직 migration.sql 재실행 전이면 반별 현원만 빼고 저장
-      delete payload.class_sizes;
+    if (error && /(class_sizes|operation_manager_id)/.test(error.message)) {
+      // 아직 migration.sql 재실행 전이면 새 열만 빼고 저장 (담당자는 이효숙 기본값으로 표시됨)
+      delete payload.class_sizes; delete payload.operation_manager_id;
       ({ error } = await supabase.from("settings").update(payload).eq("id", 1));
-      if (!error) { setMsg("설정을 저장했어요. 반별 현원 저장은 Supabase에서 migration.sql을 다시 실행한 뒤 가능해요"); reload(); return; }
+      if (!error) { setMsg("설정을 저장했어요. 반별 현원·운영일지 담당자 저장은 Supabase에서 migration.sql을 다시 실행한 뒤 가능해요"); reload(); return; }
     }
     setMsg(error ? error.message : "설정을 저장했어요"); reload();
   }
@@ -120,6 +121,12 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       <label>최종 결재자 (한 명)</label>
       <select value={set.final_approver_id||""} onChange={e=>setSet({...set,final_approver_id:e.target.value||null})}>
         <option value="">아직 지정 안 함</option>
+        {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} {e.position}</option>)}
+      </select>
+      <label>운영일지 담당자</label>
+      <select value={set.operation_manager_id || operationManager(set, employees)?.id || ""}
+        onChange={e=>setSet({...set,operation_manager_id:e.target.value||null})}>
+        <option value="">지정 안 함 (이효숙 사무원 기본)</option>
         {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} {e.position}</option>)}
       </select>
       <label>반 이름 (쉼표로 구분)</label>

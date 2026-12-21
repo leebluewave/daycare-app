@@ -6,6 +6,7 @@ create table if not exists public.settings (
   center_name text not null default '충남경찰청어린이집',
   center_address text not null default '충청남도 예산군 삽교읍 청사로 201',
   final_approver_id uuid,
+  operation_manager_id uuid,
   class_names text[] not null default array['봄','여름','가을','겨울'],
   class_sizes jsonb not null default '{"봄":10,"여름":11,"가을":8,"겨울":21}'::jsonb,
   airkorea_station text not null default '삽교읍',
@@ -34,6 +35,10 @@ create table if not exists public.employees (
 alter table public.settings drop constraint if exists settings_final_approver_fk;
 alter table public.settings add constraint settings_final_approver_fk
   foreign key (final_approver_id) references public.employees(id) on delete set null;
+alter table public.settings add column if not exists operation_manager_id uuid;
+alter table public.settings drop constraint if exists settings_operation_manager_fk;
+alter table public.settings add constraint settings_operation_manager_fk
+  foreign key (operation_manager_id) references public.employees(id) on delete set null;
 
 create table if not exists public.employee_private (
   employee_id uuid primary key references public.employees(id) on delete cascade,

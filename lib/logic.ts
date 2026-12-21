@@ -12,9 +12,15 @@ export interface Employee {
 }
 export interface Settings {
   center_name: string; center_address: string; final_approver_id: string | null;
+  operation_manager_id?: string | null;
   class_names: string[]; class_sizes?: Record<string, number>;
   airkorea_station: string; app_link: string;
   workday_hours: number; expense_rates: Record<string, number>;
+}
+export function operationManager(settings: Settings, employees: Employee[]): Employee | null {
+  return employees.find(e => e.id === settings.operation_manager_id)
+    || employees.find(e => e.name === "이효숙" && e.position === "사무원")
+    || employees.find(e => e.name === "이효숙") || null;
 }
 export interface LeaveRequest {
   id: string; employee_id: string; type: string; start_date: string; end_date: string;
