@@ -151,8 +151,8 @@ export default function Home() {
   <div className="screen wrap">
     <header className="top">
       <button onClick={()=>setDrawer(true)} aria-label="메뉴">☰</button>
-      <img src="/logo.png" alt="경찰 문장" />
       <div style={{display:"flex",alignItems:"center",gap:4,margin:"0 auto",textAlign:"center"}}>
+        <img src="/logo.png" alt="경찰 문장" />
         <div><b>{settings.center_name}</b><div className="muted"><b style={{color:"#4a3a28"}}>{me.name}</b> {me.position} · 남은 연차 {remainingLeave(me, requests)}일</div></div>
         <img src="/sprout-logo.png" alt="벼싹 로고" className="sprout" />
       </div>
