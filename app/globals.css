@@ -197,6 +197,32 @@ td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a; }
 .ledger-print .ledger-hist { min-width: 0; line-height: 1.6; }
 .ledger-print .ledger-chip { font-size: 8.5px; background: #fff; border-color: #999; }
 @media print { @page ledger-landscape { size: A4 landscape; margin: 0; } }
+/* 연차 대장 폰 카드: 좁은 화면에서는 가로 표 대신 직원별 카드 */
+.ledger-cards { display: none; }
+@media (max-width: 700px) {
+  .ledger-table-wrap { display: none; }
+  .ledger-cards { display: grid; gap: 10px; }
+}
+@media print { .ledger-cards { display: none !important; } }
+.ledger-person { background: #fdf6e7 !important; color: #463625;
+  border: 1px solid #ecdcbd; border-radius: 14px; padding: 12px 14px; }
+.ledger-person-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.ledger-person-name { font-size: 18px; }
+.ledger-person-meta { display: flex; gap: 12px; flex-wrap: wrap;
+  color: #8a765c; font-size: 13px; margin-top: 3px; }
+.ledger-person-period { font-size: 14px; margin-top: 6px; }
+.ledger-nums { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 10px 0; }
+.ledger-num { background: #faf0dd !important; border: 1px solid #e6d5b8; border-radius: 12px;
+  padding: 7px 4px 5px; text-align: center; }
+.ledger-num span { display: block; color: #8a765c; font-size: 12px; font-weight: 700; }
+.ledger-num b { display: block; font-size: 27px; line-height: 1.25; }
+.ledger-remain.remain-ok { background: #d9efdd !important; border-color: #b7dcb0; }
+.ledger-remain.remain-low { background: #fdeec9 !important; border-color: #eed98f; }
+.ledger-remain.remain-neg { background: #f6c9c9 !important; border-color: #e5a3a3; color: #8b1a1a; }
+.ledger-person-hist { line-height: 1.9; }
+.ledger-person-hist .ledger-chip { font-size: 12.5px; padding: 1px 9px; }
+.ledger-person-actions { margin-top: 8px; }
+.ledger-person-actions button { min-height: 40px; padding: 7px 14px; }
 
 /* 오늘 출근: 이날 현황 (2열 그리드 + 상태 칩, 베이지 색감) */
 .today-summary { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 10px; }

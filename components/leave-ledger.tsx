@@ -114,7 +114,7 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
     <p className="muted">총 연차·기간은 입사일 기준 근로기준법으로 자동 계산돼요. 승인된 연차·반차·시간연차·경조휴가는 사용 내역에 자동 반영됩니다.
       인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
     {msg && <p className="err">{msg}</p>}
-    <div className="scrollx"><table className="sheet ledger-table">
+    <div className="scrollx ledger-table-wrap"><table className="sheet ledger-table">
       <thead><tr><th>성명</th><th>입사일</th><th>근속</th><th>연차 발생 기간</th>
         <th>총 연차</th><th>사용</th><th>잔여</th><th>사용 내역</th>{canEdit && <th>수정</th>}</tr></thead>
       <tbody>{rows.map((r,i)=><tr key={i}>
@@ -131,6 +131,38 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
             <button onClick={()=>backToAuto(r)}>자동 계산</button>}</td>}
       </tr>)}</tbody>
     </table></div>
+    {/* 폰 세로: 가로 표 대신 직원별 카드 (넓은 화면·인쇄는 위 표 유지) */}
+    <div className="ledger-cards">{rows.map((r,i)=>
+      <div key={i} className="ledger-person">
+        <div className="ledger-person-head">
+          <b className="ledger-person-name">{r.emp.name}</b>
+          <span className="muted">{r.emp.position}</span>
+          {r.isAuto && <span className="duty-badge">자동 계산</span>}
+        </div>
+        <div className="ledger-person-meta">
+          <span>입사일 {r.emp.work_start_date||"-"}</span>
+          {r.years!=="" && <span>근속 {r.years}</span>}
+        </div>
+        <div className="ledger-person-period">
+          발생 기간 {r.period_start||"-"} ~ <span className="ledger-end">{r.period_end||"-"}</span>
+        </div>
+        <div className="ledger-nums">
+          <div className="ledger-num"><span>총 연차</span><b>{r.generated}</b></div>
+          <div className="ledger-num"><span>사용</span><b>{r.used}</b></div>
+          <div className={`ledger-num ledger-remain ${remainClass(r.remain)}`}><span>잔여</span><b>{r.remain}</b></div>
+        </div>
+        <div className="ledger-person-hist">
+          {r.hist.length ? r.hist.map((h:any,j:number)=>
+            <span key={j} className="ledger-chip">{HIST_LABEL[h.type]||TYPE_LABEL[h.type]||h.type} {short(h.date)}</span>)
+            : <span className="muted">사용 내역 없음</span>}
+        </div>
+        {canEdit && <div className="row ledger-person-actions">
+          <button onClick={()=>setEdit({...r, used_before:Number(r.period.used_before||0)})}>수정</button>
+          {r.period.id && r.period.manual_override &&
+            <button onClick={()=>backToAuto(r)}>자동 계산</button>}
+        </div>}
+      </div>)}
+    </div>
     {edit && <div className="modal"><div>
       <h3>{edit.emp.name} 연차 기간 수정 (예외)</h3>
       <label>기간 시작</label>
