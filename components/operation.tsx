@@ -5,7 +5,7 @@ import { addDays, dustGrade, mondayOf, todayStr, weekday } from "@/lib/logic";
 import { OperationLog, OperationLogDay, Stamp } from "./print";
 
 export default function Operation({ settings, employees, duty, setPrint }: any) {
-  const [mode, setMode] = useState<"week" | "day">("week");
+  const [mode, setMode] = useState<"week" | "day">("day");
   const [week, setWeek] = useState(mondayOf(todayStr()));
   const [dayDate, setDayDate] = useState(todayStr());
   const [data, setData] = useState<any>({ days: {} });
@@ -60,8 +60,8 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
   return <div>
     <div className="card">
       <div className="row">
-        <button className={mode === "week" ? "sel" : ""} onClick={() => setMode("week")}>주간 보기</button>
         <button className={mode === "day" ? "sel" : ""} onClick={() => { setMode("day"); pickDay(dayDate); }}>하루씩 보기</button>
+        <button className={mode === "week" ? "sel" : ""} onClick={() => setMode("week")}>주간 보기</button>
       </div>
       <div className="row" style={{ marginTop: 8 }}>
         {mode === "week" ? <>
