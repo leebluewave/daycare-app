@@ -9,6 +9,19 @@ import Operation from "@/components/operation";
 
 const LEAVE_TYPES = ["annual","am_half","pm_half","hourly","unpaid","family_event","sick","official","maternity","trip"];
 
+const DEFAULT_SETTINGS: Settings = {
+  center_name: "충남경찰청어린이집",
+  center_address: "충청남도 예산군 삽교읍 청사로 201",
+  final_approver_id: null,
+  class_names: ["봄","여름","가을","겨울"],
+  airkorea_station: "삽교읍",
+  app_link: "",
+  workday_hours: 8,
+  expense_rates: { localUnder4:10000, localOver4:20000, dailyDirector:20000,
+    dailyTeacher:15000, dailyOther:15000, mealDirector:8000, mealTeacher:7000,
+    mealOther:7000, lodging:40000, car50:20000, car90:30000, car130:40000, carOver130:50000 },
+};
+
 export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [me, setMe] = useState<Employee | null>(null);
@@ -23,33 +36,60 @@ export default function Home() {
   const [date, setDate] = useState(todayStr());
   const [month, setMonth] = useState(todayStr().slice(0,7));
   const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [printNode, setPrintNode] = useState<any>(null);
   const [form, setForm] = useState<any>(null);
 
   const load = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    setUser(user); if (!user) return;
-    const [emp, set, req, att, du, pr] = await Promise.all([
-      supabase.from("employees").select("*").eq("active", true).order("created_at"),
-      supabase.from("settings").select("*").eq("id", 1).single(),
-      supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
-      supabase.from("attendance").select("*"),
-      supabase.from("duty_assignments").select("*"),
-      supabase.from("employee_private").select("*"),
-    ]);
-    const emps = (emp.data || []) as Employee[];
-    setEmployees(emps); setSettings(set.data); setRequests(req.data || []);
-    setAttendance(att.data || []); setDuty(du.data || []);
-    const mine = emps.find(e => e.auth_user_id === user.id) || null;
-    setMe(mine);
-    setPriv((pr.data || []).find((p:any)=>p.employee_id===mine?.id) || {});
+    setLoading(true);
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) setLoadError(`로그인 정보를 확인하지 못했어요: ${authError.message}`);
+      setUser(user); if (!user) { setLoading(false); return; }
+      const [emp, set, req, att, du, pr] = await Promise.all([
+        supabase.from("employees").select("*").eq("active", true).order("created_at"),
+        supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
+        supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
+        supabase.from("attendance").select("*"),
+        supabase.from("duty_assignments").select("*"),
+        supabase.from("employee_private").select("*"),
+      ]);
+      const errors = [emp, set, req, att, du, pr]
+        .map(r => r.error?.message).filter(Boolean) as string[];
+      if (!set.data) {
+        errors.unshift(set.error
+          ? "어린이집 설정을 불러오지 못했어요. Supabase에서 Data API가 켜져 있는지, migration.sql을 실행했는지 확인해주세요. 일단 기본 설정으로 진행합니다."
+          : "어린이집 설정 행이 없어요. Supabase SQL Editor에서 migration.sql을 다시 실행해주세요. 일단 기본 설정으로 진행합니다.");
+      }
+      setLoadError(errors.join(" / "));
+      const emps = (emp.data || []) as Employee[];
+      setEmployees(emps);
+      setSettings(set.data ? { ...DEFAULT_SETTINGS, ...set.data } : DEFAULT_SETTINGS);
+      setRequests(req.data || []);
+      setAttendance(att.data || []); setDuty(du.data || []);
+      const mine = emps.find(e => e.auth_user_id === user.id) || null;
+      setMe(mine);
+      setPriv((pr.data || []).find((p:any)=>p.employee_id===mine?.id) || {});
+    } catch (e: any) {
+      setLoadError(`데이터를 불러오지 못했어요: ${e?.message || e}. Supabase Data API가 켜져 있는지 확인한 뒤 새로고침해주세요.`);
+      setSettings(prev => prev || DEFAULT_SETTINGS);
+    } finally {
+      setLoading(false);
+    }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (printNode) { const t=setTimeout(()=>window.print(),50); return ()=>clearTimeout(t); } }, [printNode]);
 
+  if (loading && !user && !settings) return <div className="wrap"><p>불러오는 중…</p></div>;
   if (!user) return <Auth done={load} />;
-  if (!settings) return <div className="wrap"><p>불러오는 중…</p>{msg && <p className="err">{msg}</p>}</div>;
-  if (!me) return <Join reload={load} />;
+  if (!settings) return <div className="wrap"><div className="card" style={{maxWidth:460,margin:"40px auto"}}>
+    <h3>데이터를 불러오지 못했어요</h3>
+    <p className="err">{loadError || "Supabase Data API가 켜져 있는지, migration.sql을 실행했는지 확인해주세요."}</p>
+    <div className="row"><button className="primary" onClick={load}>다시 불러오기</button>
+      <button onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button></div>
+  </div></div>;
+  if (!me) return <Join reload={load} loadError={loadError} />;
 
   const perm = me.permissions || ({} as any);
   const approver = employees.find(e => e.id === settings.final_approver_id) || null;
@@ -111,6 +151,8 @@ export default function Home() {
       <div><b>{settings.center_name}</b><div className="muted">{me.name} {me.position} · 남은 연차 {remainingLeave(me, requests)}일</div></div>
       <button style={{marginLeft:"auto"}} onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button>
     </header>
+    {loadError && <div className="card"><p className="err">{loadError}</p>
+      <button onClick={load}>다시 불러오기</button></div>}
     {msg && <div className="card">{msg}</div>}
 
     {tab === "today" && <div className="card">
@@ -328,10 +370,12 @@ function Auth({ done }: any) {
   </div></div>;
 }
 
-function Join({ reload }: any) {
+function Join({ reload, loadError }: any) {
   const [code, setCode] = useState(""); const [name, setName] = useState("");
   const [position, setPosition] = useState("사무원"); const [msg, setMsg] = useState("");
   return <div className="wrap"><div className="card" style={{maxWidth:460,margin:"40px auto"}}>
+    {loadError && <><p className="err">{loadError}</p>
+      <button onClick={reload}>다시 불러오기</button></>}
     <h2>초대 코드로 연결하기</h2>
     <label>초대 코드</label><input value={code} onChange={e=>setCode(e.target.value)} />
     <button className="primary" onClick={async()=>{
