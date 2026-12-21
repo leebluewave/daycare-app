@@ -23,16 +23,34 @@ export function ledgerRows(employees: Employee[], periods: LeavePeriod[], reques
   for (const emp of sortEmployees(employees)) {
     const mine = periods.filter(p=>p.employee_id===emp.id)
       .sort((a,b)=>a.period_start.localeCompare(b.period_start));
-    const list: LeavePeriod[] = mine.length ? mine : [{
+    const list: LeavePeriod[] = mine.length ? [...mine] : [{
       employee_id: emp.id, period_start:"", period_end:"",
       generated: Number(emp.leave_generated||0), used_before: Number(emp.leave_used_before||0), history: [],
     }];
+    // 마지막 저장 기간이 이미 끝났으면 새 기간을 실제로 열어준다.
+    // 그래야 마이너스 이월 차감이 다음 기간 총 연차에 바로 반영된다.
+    const lastStored = list[list.length-1];
+    const lastAuto = statutoryLeave(emp.work_start_date, lastStored.period_start || todayStr());
+    const lastEnd = (!lastStored.manual_override && lastAuto) ? lastAuto.period_end
+      : (lastStored.period_end || lastAuto?.period_end || "");
+    if (mine.length && lastEnd && lastEnd < todayStr() && emp.work_start_date) {
+      const cur = statutoryLeave(emp.work_start_date, todayStr());
+      if (cur) list.push({ employee_id: emp.id,
+        period_start: cur.period_start > lastEnd ? cur.period_start : addDays(lastEnd, 1),
+        period_end: cur.period_end, generated: cur.generated, used_before: 0,
+        history: [], manual_override: false });
+    }
+    const mineRows: any[] = [];
+    let prevRemain: number | null = null;
     list.forEach((p, idx) => {
       const auto = statutoryLeave(emp.work_start_date, p.period_start || todayStr());
       const useAuto = !p.manual_override && auto;
       const period_start = useAuto ? auto.period_start : (p.period_start || auto?.period_start || "");
       const period_end = useAuto ? auto.period_end : (p.period_end || auto?.period_end || "");
-      const generated = useAuto ? auto.generated : Number(p.generated||0);
+      const baseGenerated = useAuto ? auto.generated : Number(p.generated||0);
+      // 마이너스 잔여는 다음 기간 생성 개수에서 그만큼 차감해 이월한다.
+      const carryIn = prevRemain !== null && prevRemain < 0 ? prevRemain : 0;
+      const generated = r2(baseGenerated + carryIn);
       const inPeriod = (d:string)=> !period_start || (d>=period_start && d<=period_end);
       const approved = requests.filter(r=>r.employee_id===emp.id && r.status==="approved"
         && (DEDUCT.has(r.type) || r.type==="family_event") && inPeriod(r.start_date));
@@ -49,11 +67,29 @@ export function ledgerRows(employees: Employee[], periods: LeavePeriod[], reques
       hist.sort((a,b)=>a.date.localeCompare(b.date));
       const years = emp.work_start_date && period_start
         ? Math.max(1, Math.floor((new Date(period_start).getTime()-new Date(emp.work_start_date).getTime())/(365.25*864e5))+1) : "";
-      // 다음 기간: 이번 기간 종료 다음날 기준 근속연수 자동 계산
-      const next = emp.work_start_date && period_end
-        ? statutoryLeave(emp.work_start_date, addDays(period_end, 1)) : null;
-      rows.push({ emp, period:p, idx, period_start, period_end, generated, used, remain, hist, years, manualUsed,
-        auto, isAuto: !!useAuto, next });
+      prevRemain = remain;
+      mineRows.push({ emp, period:p, idx, period_start, period_end, generated, baseGenerated, carryIn,
+        used, remain, hist, years, manualUsed, auto, isAuto: !!useAuto, next: null });
+    });
+    // 다음 기간 생성 예정: 이미 다음 기간 행이 있으면 그 행의 실제 총 연차(이월 차감 반영)를,
+    // 없으면 근속연수 자동 계산에서 마이너스 잔여만큼 차감한 값을 보여준다.
+    mineRows.forEach((r, i) => {
+      const following = mineRows[i+1];
+      if (following) {
+        const st = emp.work_start_date && following.period_start
+          ? statutoryLeave(emp.work_start_date, following.period_start) : null;
+        r.next = { period_start: following.period_start, period_end: following.period_end,
+          generated: following.generated, baseGenerated: following.baseGenerated,
+          carryIn: following.carryIn, years: st?.years ?? 0 };
+      } else if (emp.work_start_date && r.period_end) {
+        const st = statutoryLeave(emp.work_start_date, addDays(r.period_end, 1));
+        if (st) {
+          const carryIn = r.remain < 0 ? r.remain : 0;
+          r.next = { ...st, baseGenerated: st.generated, carryIn,
+            generated: r2(st.generated + carryIn) };
+        }
+      }
+      rows.push(r);
     });
   }
   return rows;
@@ -72,13 +108,13 @@ export function LeaveLedgerPrint({ employees, periods, requests, settings }: any
       <tbody>{rows.map((r,i)=><tr key={i}>
         <td>{r.emp.name}</td><td>{r.emp.work_start_date||""}</td><td>{r.years}</td>
         <td>{r.period_start} ~ <span className="ledger-end">{r.period_end}</span></td>
-        <td>{r.generated}</td><td>{r.used}</td>
+        <td>{r.generated}{r.carryIn<0 && <div className="ledger-carry-print">이월 {r.carryIn}</div>}</td><td>{r.used}</td>
         <td className={remainClass(r.remain)}><b>{r.remain}</b></td>
         <td className="l ledger-hist">{r.hist.map((h:any,j:number)=>
           <span key={j} className="ledger-chip">{HIST_LABEL[h.type]||TYPE_LABEL[h.type]||h.type} {short(h.date)}{h.memo?` (${h.memo})`:""}</span>)}</td>
       </tr>)}</tbody>
     </table>
-    <p className="worklog-note">※ 총 연차는 근로기준법 근속연수 기준 자동 계산(관리자 예외 수정 가능). 사용 내역은 승인된 신청이 자동 반영됩니다.</p>
+    <p className="worklog-note">※ 총 연차는 근로기준법 근속연수 기준 자동 계산(관리자 예외 수정 가능). 잔여가 마이너스면 다음 기간 생성 개수에서 그만큼 차감해 이월합니다. 사용 내역은 승인된 신청이 자동 반영됩니다.</p>
   </div>;
 }
 
@@ -106,9 +142,10 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
       : supabase.from("leave_periods").insert(payload);
     const { error } = await q;
     if (error) { setMsg(error.message); return; }
-    // 최신 기간이면 직원 연차 값도 맞춰 남은 연차 표시와 일치시킨다
-    await supabase.from("employees").update({ leave_generated: payload.generated,
-      leave_used_before: Math.min(payload.used_before + Number(edit.manualUsed||0), payload.generated) }).eq("id", edit.emp.id);
+    // 최신 기간이면 직원 연차 값도 맞춰 남은 연차 표시와 일치시킨다 (이월 차감 반영한 실제 총 연차)
+    const effective = Math.max(0, r2(payload.generated + Number(edit.carryIn||0)));
+    await supabase.from("employees").update({ leave_generated: effective,
+      leave_used_before: Math.min(payload.used_before + Number(edit.manualUsed||0), effective) }).eq("id", edit.emp.id);
     setEdit(null); setMsg("저장했어요"); load(); reload?.();
   }
   async function backToAuto(r:any) {
@@ -130,7 +167,7 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
         if (!r.period_start || !r.period_end) { setMsg("입사일이 없어 연차 기간을 정할 수 없어요. 먼저 수정에서 기간을 넣어주세요."); return false; }
         ({ error } = await supabase.from("leave_periods").insert({
           employee_id: r.emp.id, period_start: r.period_start, period_end: r.period_end,
-          generated: r.generated, used_before: Number(r.period.used_before||0),
+          generated: r.baseGenerated, used_before: Number(r.period.used_before||0),
           history, manual_override: false }));
       }
       if (error) { setMsg(error.message); return false; }
@@ -218,7 +255,8 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
           setManual({ type:"annual", date:todayStr(), days:1, memo:"" }); }}>+ 연차 수동 추가</button>
       </div>);
   const editBtns = (r:any)=> canEdit && <div className="row ledger-person-actions">
-    <button onClick={()=>setEdit({...r, used_before:Number(r.period.used_before||0)})}>수정</button>
+    <button onClick={()=>setEdit({...r, generated:r.baseGenerated,
+      used_before:Number(r.period.used_before||0)})}>수정</button>
     {r.period.id && r.period.manual_override &&
       <button onClick={()=>backToAuto(r)}>자동 계산</button>}
   </div>;
@@ -240,7 +278,10 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
           aria-expanded={open}>
           <span className="ledger-name-main">
             <b>{emp.name}</b> <span className="muted">{emp.position}</span>
-            <span className="ledger-name-sub">발생 기간 {r.period_start||"-"} ~ {r.period_end||"-"}</span>
+            <span className="ledger-name-sub">발생 기간 {r.period_start||"-"} ~ {r.period_end||"-"}
+              {r.carryIn<0 && <span className="ledger-carry"> · 마이너스 이월 {-r.carryIn}일 차감 반영</span>}
+              {r.carryIn===0 && r.remain<0 && <span className="ledger-carry"> · 다음 기간 {-r.remain}일 차감 예정</span>}
+            </span>
           </span>
           <span className={`ledger-remain-pill ${remainClass(r.remain)}`}>잔여 {r.remain}일</span>
           <span className="ledger-chevron">{open?"▲":"▼"}</span>
@@ -259,6 +300,8 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
             <div className="ledger-num"><span>사용</span><b>{r.used}</b></div>
             <div className={`ledger-num ledger-remain ${remainClass(r.remain)}`}><span>잔여</span><b>{r.remain}</b></div>
           </div>
+          {r.carryIn<0 && <p className="ledger-carry">생성 {r.baseGenerated}개 − 지난 기간 마이너스 이월 {-r.carryIn}일 = 총 {r.generated}개</p>}
+          {r.remain<0 && <p className="ledger-carry">잔여가 마이너스라 다음 기간 생성 개수에서 {-r.remain}일 차감돼요.</p>}
           <div className="ledger-hist-title">언제 썼는지</div>
           <div className="ledger-person-hist">{histChips(r)}</div>
           {r.next
@@ -266,6 +309,8 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
                 <b>다음 기간 생성 예정 {r.next.generated}개</b>
                 {diff>0 && <span className="ledger-next-diff">올해보다 {diff}개 늘어요</span>}
                 {diff<0 && <span className="ledger-next-diff">올해보다 {-diff}개 줄어요</span>}
+                {r.next.carryIn<0 && <div className="ledger-carry">
+                  기준 {r.next.baseGenerated}개 − 마이너스 이월 {-r.next.carryIn}일 차감</div>}
                 <div className="muted">{r.next.period_start} ~ {r.next.period_end}
                   {r.next.years>0 && <> · 근속 {r.next.years}년 기준</>}</div>
               </div>
@@ -276,7 +321,9 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
           {others.length>0 && <div className="ledger-prev">
             <div className="ledger-hist-title">이전 기간</div>
             {others.map((o:any,i:number)=><div key={i} className="ledger-prev-row">
-              <div>{o.period_start} ~ {o.period_end} · 총 {o.generated} · 사용 {o.used} · <b>잔여 {o.remain}</b></div>
+              <div>{o.period_start} ~ {o.period_end} · 총 {o.generated} · 사용 {o.used} · <b>잔여 {o.remain}</b>
+                {o.carryIn<0 && <span className="ledger-carry"> (생성 {o.baseGenerated} − 마이너스 이월 {-o.carryIn})</span>}
+              </div>
               <div className="ledger-person-hist">{histChips(o)}</div>
               {manualForm(o)}
               {editBtns(o)}
@@ -291,12 +338,13 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
       <input type="date" value={edit.period_start} onChange={e=>setEdit({...edit,period_start:e.target.value})} />
       <label>기간 종료</label>
       <input type="date" value={edit.period_end} onChange={e=>setEdit({...edit,period_end:e.target.value})} />
-      <label>총 연차(생성 개수)</label>
+      <label>총 연차(생성 개수{edit.carryIn<0 ? ", 마이너스 이월 차감 전" : ""})</label>
       <input type="number" step="0.5" value={edit.generated} onChange={e=>setEdit({...edit,generated:e.target.value})} />
       <label>그전 사용일수</label>
       <input type="number" step="0.5" value={edit.used_before}
         onChange={e=>setEdit({...edit,used_before:e.target.value})} />
-      <p className="muted">저장하면 자동 계산 대신 이 값이 우선해요. 되돌리려면 목록의 자동 계산 버튼을 누르세요.</p>
+      <p className="muted">저장하면 자동 계산 대신 이 값이 우선해요. 되돌리려면 목록의 자동 계산 버튼을 누르세요.
+        {edit.carryIn<0 && <> 지난 기간 마이너스 이월 {-edit.carryIn}일은 여기서 뺀 값에서 다시 차감돼요.</>}</p>
       <div className="row"><button className="primary" onClick={save}>저장</button>
         <button onClick={()=>setEdit(null)}>닫기</button></div>
     </div></div>}
