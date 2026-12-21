@@ -195,8 +195,20 @@ td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a; }
 .ledger-print { padding: 8mm 9mm; page: ledger-landscape; }
 .ledger-print table.ledger-table { min-width: 0; font-size: 9.5px; }
 .ledger-print .ledger-hist { min-width: 0; line-height: 1.6; }
-.ledger-print .ledger-chip { font-size: 8.5px; background: #fff; border-color: #999; }
-@media print { @page ledger-landscape { size: A4 landscape; margin: 0; } }
+.ledger-print .ledger-chip { font-size: 8.5px; background: #fff !important; color: #000 !important; border-color: #999; }
+@media print {
+  @page ledger-landscape { size: A4 landscape; margin: 0; }
+  /* 대장 인쇄는 흰 종이 고정: 다크모드/강제 다크에서도 날짜 칩·칸이 까맣게 찍히지 않게 */
+  .ledger-print, .ledger-print table.ledger-table, .ledger-print table.ledger-table td {
+    background: #fff !important; color: #000 !important; }
+  .ledger-print table.ledger-table th { background: #e8f0fa !important; color: #000 !important; }
+  .ledger-print .ledger-chip { background: #fff !important; color: #000 !important;
+    border: 1px solid #999 !important; box-shadow: none !important; }
+  .ledger-print .ledger-end { background: #f6c9c9 !important; color: #000 !important; }
+  .ledger-print td.remain-ok { background: #d9efdd !important; color: #000 !important; }
+  .ledger-print td.remain-low { background: #fdeec9 !important; color: #000 !important; }
+  .ledger-print td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a !important; }
+}
 /* 연차 대장 폰 카드: 좁은 화면에서는 가로 표 대신 직원별 카드 */
 .ledger-cards { display: none; }
 @media (max-width: 700px) {
