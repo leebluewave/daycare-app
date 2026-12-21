@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS: Settings = {
   center_address: "충청남도 예산군 삽교읍 청사로 201",
   final_approver_id: null,
   class_names: ["봄","여름","가을","겨울"],
+  class_sizes: { "봄": 10, "여름": 11, "가을": 8, "겨울": 21 },
   airkorea_station: "삽교읍",
   app_link: "",
   workday_hours: 8,
@@ -189,7 +190,7 @@ export default function Home() {
     {tab === "requests" && <div>
       <div className="card"><h3>휴가·출장 신청</h3><div className="row">
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
-      </div></div>
+      </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
       {requests.map(r=><div className="card" key={r.id}>
         <b>{empOf(r.employee_id)?.name}</b> {TYPE_LABEL[r.type]} · {r.start_date}~{r.end_date} ({r.days}일)
         · {r.status==="pending"?"승인 대기":r.status==="approved"?"승인":r.status==="rejected"?"반려":"취소"}
@@ -213,7 +214,7 @@ export default function Home() {
     {tab === "worklog" && <div className="card">
       <h3>근무상황부</h3>
       <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
-      <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} />)}>인쇄·PDF</button></div>
+      <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} />)}>인쇄·PDF</button></div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       {requests.filter(r=>r.status==="approved"&&r.start_date.startsWith(month))
         .sort((a,b)=>a.start_date.localeCompare(b.start_date))
         .map(r=><div key={r.id} className="row" style={{justifyContent:"space-between"}}>
@@ -224,7 +225,7 @@ export default function Home() {
       <h3>월별 출근부</h3>
       <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
       <button onClick={()=>setPrintNode(<MonthlySheet month={month} employees={employees}
-        attendance={attendance} requests={requests} settings={settings} />)}>A4 가로 인쇄·PDF</button></div>
+        attendance={attendance} requests={requests} settings={settings} />)}>A4 가로 인쇄·PDF</button></div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       <div className="scrollx"><MonthlySheet month={month} employees={employees}
         attendance={attendance} requests={requests} settings={settings} /></div>
     </div>}

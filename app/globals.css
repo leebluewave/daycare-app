@@ -46,10 +46,16 @@ table.sheet td.l, table.sheet th.l { text-align: left; }
 .stamp img { max-width: 100%; max-height: 100%; border-radius: 50%; }
 .print-area { display: none; }
 @media print {
-  body { background: #fff !important; }
-  .screen { display: none !important; }
-  .print-area { display: block; color: #000 !important; background: #fff !important; } .print-area * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  @page { margin: 10mm; }
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  /* 화면 요소는 전부 숨기고 인쇄 영역만 보이게 (고정 하단 탭 반복 방지) */
+  body > *:not(.print-area), .screen, nav.bottom, .drawer, .modal, header.top { display: none !important; }
+  .print-area { display: block !important; position: static !important; color: #000 !important; background: #fff !important; }
+  .print-area * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .form-page { padding: 10mm 12mm; page-break-inside: avoid; break-inside: avoid; }
+  .form-page.op-week { padding: 7mm 8mm; }
+  .sched-print-page { padding: 9mm; }
+  /* 여백은 양식 안쪽 패딩으로 주고 @page 여백은 0으로 해 브라우저 머리글/바닥글이 찍힐 자리를 없앤다 */
+  @page { margin: 0; }
 }
 
 /* 인쇄 양식: 실제 양식 구조·간격 재현, 흰 종이 고정 */
@@ -115,5 +121,5 @@ table.sched-print { font-size: 10.5px; }
 table.sched-print th, table.sched-print td { height: 19px; padding: 2px 1px; }
 @media print {
   .sched-print-page { width: 100%; page: sched-landscape; }
-  @page sched-landscape { size: A4 landscape; margin: 9mm; }
+  @page sched-landscape { size: A4 landscape; margin: 0; }
 }

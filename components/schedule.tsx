@@ -211,6 +211,7 @@ export default function Schedule({ canEdit, setPrint }: any) {
         {canEdit && <button className="primary" onClick={() => save()}>저장</button>}
         <button onClick={() => setPrint(<SchedulePrint month={month} data={data} />)}>A4 인쇄·PDF</button>
       </div>
+      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       <p className="muted">한 달 근무표예요. 오늘 날짜 칸은 표시돼 있어요.
         {canEdit ? " 칸을 누르면 이름·사선·공휴일을 고칠 수 있어요." : ""}</p>
       {msg && <p className="muted">{msg}</p>}

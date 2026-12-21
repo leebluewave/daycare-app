@@ -7,6 +7,7 @@ create table if not exists public.settings (
   center_address text not null default '충청남도 예산군 삽교읍 청사로 201',
   final_approver_id uuid,
   class_names text[] not null default array['봄','여름','가을','겨울'],
+  class_sizes jsonb not null default '{"봄":10,"여름":11,"가을":8,"겨울":21}'::jsonb,
   airkorea_station text not null default '삽교읍',
   app_link text not null default '',
   workday_hours numeric not null default 8,
@@ -14,6 +15,7 @@ create table if not exists public.settings (
   updated_at timestamptz not null default now()
 );
 insert into public.settings (id) values (1) on conflict (id) do nothing;
+alter table public.settings add column if not exists class_sizes jsonb not null default '{"봄":10,"여름":11,"가을":8,"겨울":21}'::jsonb;
 
 create table if not exists public.employees (
   id uuid primary key default gen_random_uuid(),

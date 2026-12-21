@@ -1,5 +1,5 @@
 "use client";
-import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL} from "@/lib/logic";
+import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass} from "@/lib/logic";
 
 export function Stamp({ emp, small}: { emp?: Employee | null; small?: boolean}) {
 if (!emp) return null;
@@ -33,7 +33,7 @@ const kinds: [string, string[]][] = [["연가", ["annual", "am_half", "pm_half",
 const extra = req.type === "unpaid"? TYPE_LABEL[req.type]
 : ["am_half", "pm_half", "hourly"].includes(req.type)? TYPE_LABEL[req.type]: "";
 return <div className="form-page">
-<style>{`@media print { @page { size: A4 portrait; margin: 12mm 14mm;}}`}</style>
+<style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
 <div className="form-head">
 <h1 className="form-title" style={{ letterSpacing: 14}}>휴 가 신 청 서</h1>
 <Approval emp={emp} approver={approver} approved={req.status === "approved"} headStyle={blue} />
@@ -70,7 +70,7 @@ const t = req.trip || {}; const c = t.calc || {};
 const amounts: [string, number][] = [["교통비", c.transport || 0], ["일비", c.daily || 0],
 ["식비", c.meal || 0], ["숙박비", c.lodging || 0]];
 return <div className="form-page">
-<style>{`@media print { @page { size: A4 portrait; margin: 12mm 14mm;}}`}</style>
+<style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 23}}>개인출장신청 및 여비정산신청서</h1>
 <Approval emp={emp} approver={approver} approved={req.status === "approved"} label="담당자" />
@@ -125,7 +125,7 @@ const a = attendance.find((x: any) => x.employee_id === empId && x.work_date ===
 return a? ATT_LABEL[a.status] || "": "";
 };
 return <div className="form-page">
-<style>{`@media print { @page { size: A4 landscape; margin: 8mm;}}`}</style>
+<style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <h2 style={{ textAlign: "center"}}>{settings.center_name} {y}년 {m}월 출근부</h2>
 <table className="sheet" style={{ fontSize: 10}}><thead>
 <tr><th>직급</th><th>성명</th>{days.map(d => <th key={d} style={{ color: [0, 6].includes(new Date(d + "T00:00:00").getDay())? "#c0392b": "#000"}}>
@@ -143,7 +143,7 @@ const rows = requests.filter((r: LeaveRequest) => r.status === "approved" && r.s
 const empOf = (id: string) => employees.find((e: Employee) => e.id === id);
 const pad = Math.max(0, 15 - rows.length);
 return <div className="form-page">
-<style>{`@media print { @page { size: A4 portrait; margin: 12mm 14mm;}}`}</style>
+<style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
 <h1 className="form-title" style={{ textAlign: "center", letterSpacing: 16, margin: "18px 0 22px"}}>근 무 상 황 부</h1>
 <table className="sheet form-table worklog"><colgroup>
 <col style={{ width: "9%"}} /><col style={{ width: "23%"}} /><col style={{ width: "9%"}} />
@@ -186,16 +186,16 @@ const classes: string[] = settings.class_names?.length? settings.class_names: ["
 const subCols = ["계",...classes];
 const dutyOf = (d: string, slot: string) => duty.filter((x: any) => x.work_date === d && x.slot === slot)
 .map((x: any) => employees.find((e: Employee) => e.id === x.employee_id)).filter(Boolean);
-const classVal = (d: string, sub: string, k: string) => {
-if (sub!== "계") return day(d).classes?.[sub]?.[k]?? "";
-const vals = classes.map(c => day(d).classes?.[c]?.[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
+const classVal = (d: string, sub: string, k: "present" | "absent" | "attend") => {
+if (sub!== "계") return effectiveClass(day(d), sub, settings, d)[k];
+const vals = classes.map(c => effectiveClass(day(d), c, settings, d)[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
 return vals.length? vals.reduce((s: number, v: any) => s + (Number(v) || 0), 0): "";
 };
 const weekNo = Math.ceil(Number(days[0].slice(8)) / 7);
 const dutyCell = (d: string, emp: any, showIn: boolean) =>
 <td key={d} colSpan={subCols.length} className="duty-cell">{emp? <>{emp.name} (인) <Stamp emp={emp} small /></>: showIn? "(인)": ""}</td>;
 return <div className="form-page op-week">
-<style>{`@media print { @page { size: A4 landscape; margin: 7mm 8mm;}}`}</style>
+<style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "12%"}}>
 어린이집 운영일지　({md(days[0])} ~ {md(days[5])})　{Number(days[0].slice(5, 7))}월 {weekNo}주</h1>
@@ -252,13 +252,13 @@ const day = data.days?.[date] || {};
 const classes: string[] = settings.class_names?.length? settings.class_names: ["봄", "여름", "가을", "겨울"];
 const dutyOf = (slot: string) => duty.filter((x: any) => x.work_date === date && x.slot === slot)
 .map((x: any) => employees.find((e: Employee) => e.id === x.employee_id)).filter(Boolean);
-const sum = (k: string) => {
-const vals = classes.map(c => day.classes?.[c]?.[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
+const sum = (k: "present" | "absent" | "attend") => {
+const vals = classes.map(c => effectiveClass(day, c, settings, date)[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
 return vals.length? vals.reduce((s: number, v: any) => s + (Number(v) || 0), 0): "";
 };
 const afternoon = dutyOf("afternoon");
 return <div className="form-page op-day">
-<style>{`@media print { @page { size: A4 portrait; margin: 10mm 12mm;}}`}</style>
+<style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "18%"}}>
 어린이집 운영일지　({md(date)} {weekday(date)}요일)</h1>
@@ -285,7 +285,7 @@ return <div className="form-page op-day">
 {classes.map(c => <th key={c} style={{...peach, whiteSpace: "nowrap"}}>{c}</th>)}</tr>
 {([["현원", "present"], ["결석", "absent"], ["출석", "attend"]] as const).map(([label, k]) =>
 <tr key={k}><th style={peach}>{label}</th><td>{sum(k)}</td>
-{classes.map(c => <td key={c}>{day.classes?.[c]?.[k]?? ""}</td>)}</tr>)}
+{classes.map(c => <td key={c}>{effectiveClass(day, c, settings, date)[k]}</td>)}</tr>)}
 <tr><th style={peach}>영양관리</th><td colSpan={5} style={peachLight}>급간식 운영일지 별도작성</td></tr>
 <tr><th style={peach}>실습교사·자원봉사자</th><td colSpan={5} className="l">{day.trainees || ""}</td></tr>
 <tr className="op-tall"><th style={peach}>보육교직원 관리·회의</th>

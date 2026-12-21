@@ -12,7 +12,8 @@ export interface Employee {
 }
 export interface Settings {
   center_name: string; center_address: string; final_approver_id: string | null;
-  class_names: string[]; airkorea_station: string; app_link: string;
+  class_names: string[]; class_sizes?: Record<string, number>;
+  airkorea_station: string; app_link: string;
   workday_hours: number; expense_rates: Record<string, number>;
 }
 export interface LeaveRequest {
@@ -85,3 +86,22 @@ export function calcTrip(position: string, t: Record<string,any>, rates: Record<
   return { transport, daily, meal, lodging, total: transport+daily+meal+lodging };
 }
 export const won = (n:number) => `${Number(n||0).toLocaleString()}원`;
+
+export const DEFAULT_CLASS_SIZES: Record<string, number> = { "봄": 10, "여름": 11, "가을": 8, "겨울": 21 };
+export function classSize(settings: any, c: string) {
+  const v = settings?.class_sizes?.[c];
+  return v === undefined || v === null || v === "" ? DEFAULT_CLASS_SIZES[c] : Number(v);
+}
+// 저장된 값이 있으면 그대로, 빈 칸만 기본값으로 채운다.
+// 현원 기본값은 반별 현원(봄10·여름11·가을8·겨울21), 토요일은 결석=현원 전원·출석 0.
+// 출석은 저장값(직접 고친 값)이 없으면 현원-결석으로 자동 계산한다.
+export function effectiveClass(day: any, c: string, settings: any, dateStr: string) {
+  const v = day?.classes?.[c] || {};
+  const has = (x: any) => x !== undefined && x !== null && x !== "";
+  const isSat = new Date(dateStr + "T00:00:00").getDay() === 6;
+  const present = has(v.present) ? v.present : v.present_manual ? "" : (classSize(settings, c) ?? "");
+  const absent = has(v.absent) ? v.absent : v.absent_manual ? "" : isSat && present !== "" ? present : "";
+  const attend = has(v.attend) ? v.attend
+    : present === "" ? "" : Number(present) - (absent === "" ? 0 : Number(absent));
+  return { present, absent, attend };
+}

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Employee, PERMS, POSITIONS, Settings, remainingLeave } from "@/lib/logic";
+import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, remainingLeave } from "@/lib/logic";
 
 const blankPerms = { approve:false, attendance:false, operation:false, worklog:false, staff:false };
 
@@ -51,13 +51,21 @@ export default function Admin({ employees, settings, requests, reload }: any) {
     reload();
   }
   async function saveSettings() {
-    const { error } = await supabase.from("settings").update({
+    const payload: any = {
       center_name: set.center_name, center_address: set.center_address,
       final_approver_id: set.final_approver_id || null,
-      class_names: set.class_names, airkorea_station: set.airkorea_station,
+      class_names: set.class_names, class_sizes: set.class_sizes || {},
+      airkorea_station: set.airkorea_station,
       app_link: set.app_link, workday_hours: Number(set.workday_hours),
       expense_rates: set.expense_rates, updated_at: new Date().toISOString(),
-    }).eq("id", 1);
+    };
+    let { error } = await supabase.from("settings").update(payload).eq("id", 1);
+    if (error && /class_sizes/.test(error.message)) {
+      // 아직 migration.sql 재실행 전이면 반별 현원만 빼고 저장
+      delete payload.class_sizes;
+      ({ error } = await supabase.from("settings").update(payload).eq("id", 1));
+      if (!error) { setMsg("설정을 저장했어요. 반별 현원 저장은 Supabase에서 migration.sql을 다시 실행한 뒤 가능해요"); reload(); return; }
+    }
     setMsg(error ? error.message : "설정을 저장했어요"); reload();
   }
   return <div>
@@ -115,6 +123,13 @@ export default function Admin({ employees, settings, requests, reload }: any) {
       </select>
       <label>반 이름 (쉼표로 구분)</label>
       <input value={(set.class_names||[]).join(",")} onChange={e=>setSet({...set,class_names:e.target.value.split(",").map(s=>s.trim()).filter(Boolean)})} />
+      <label>반별 현원 (운영일지 기본값)</label>
+      <div className="grid2">
+        {(set.class_names||[]).map((c:string)=><div key={c}><label>{c} 현원</label>
+          <input type="number" min="0" value={set.class_sizes?.[c] ?? DEFAULT_CLASS_SIZES[c] ?? ""}
+            onChange={e=>setSet({...set,class_sizes:{...(set.class_sizes||{}),[c]:Number(e.target.value)}})} /></div>)}
+      </div>
+      <p className="muted">합계 {(set.class_names||[]).reduce((s:number,c:string)=>s+(Number(set.class_sizes?.[c] ?? DEFAULT_CLASS_SIZES[c])||0),0)}명 · 토요일은 결석이 현원 전원, 출석 0으로 기본 반영돼요</p>
       <label>에어코리아 측정소</label><input value={set.airkorea_station} onChange={e=>setSet({...set,airkorea_station:e.target.value})} />
       <label>초대 문구에 넣을 앱 링크</label><input value={set.app_link} onChange={e=>setSet({...set,app_link:e.target.value})} />
       <label>하루 근무시간 (시간연차 계산)</label><input type="number" value={set.workday_hours}

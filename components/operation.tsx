@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { addDays, dustGrade, mondayOf, todayStr, weekday } from "@/lib/logic";
+import { addDays, dustGrade, effectiveClass, mondayOf, todayStr, weekday } from "@/lib/logic";
 import { OperationLog, OperationLogDay, Stamp } from "./print";
 
 export default function Operation({ settings, employees, duty, setPrint }: any) {
@@ -99,6 +99,7 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
           {mode === "day" ? "하루 인쇄·PDF" : "인쇄·PDF"}</button>
       </div>
       {mode === "day" && <p className="muted">옆으로 밀면 전날·다음날로 이동해요</p>}
+      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       {msg && <p className="muted">{msg}</p>}
       <div className="grid2">
         <div><label>입소 영유아 성명(반명)</label>
@@ -118,10 +119,16 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
       <label>행사 및 특이사항</label>
       <textarea value={data.days?.[d]?.events || ""} onChange={e => setDay(d, "events", e.target.value)} />
       {(settings.class_names || []).map((c: string) => {
-        const v = data.days?.[d]?.classes?.[c] || {};
+        const v = effectiveClass(data.days?.[d], c, settings, d);
         const setCls = (k: string, val: string) => setData((p: any) => {
           const n = structuredClone(p); n.days[d] = n.days[d] || {}; n.days[d].classes = n.days[d].classes || {};
-          n.days[d].classes[c] = { ...(n.days[d].classes[c] || {}), [k]: val }; return n;
+          const cur = { ...(n.days[d].classes[c] || {}), [k]: val, [k + "_manual"]: true };
+          if (k === "present" || k === "absent") {
+            // 현원·결석을 고치면 출석을 현원-결석으로 다시 계산 (출석 칸에서 직접 고칠 수도 있음)
+            const eff = effectiveClass({ classes: { [c]: { ...cur, attend: "", attend_manual: false } } }, c, settings, d);
+            cur.attend = eff.attend === "" ? "" : String(eff.attend); cur.attend_manual = false;
+          }
+          n.days[d].classes[c] = cur; return n;
         });
         return <div key={c}><label>{c} 현원 / 결석 / 출석</label><div className="grid3">
           <input type="number" placeholder="현원" value={v.present ?? ""} onChange={e => setCls("present", e.target.value)} />
@@ -130,8 +137,8 @@ export default function Operation({ settings, employees, duty, setPrint }: any) 
         </div></div>;
       })}
       {(settings.class_names || []).length > 0 && <p className="muted">합계 현원/결석/출석: {
-        ["present","absent","attend"].map(k => (settings.class_names || [])
-          .reduce((s:number,c:string)=>s+(Number(data.days?.[d]?.classes?.[c]?.[k])||0),0)).join(" / ")}</p>}
+        (["present","absent","attend"] as const).map(k => (settings.class_names || [])
+          .reduce((s:number,c:string)=>s+(Number(effectiveClass(data.days?.[d],c,settings,d)[k])||0),0)).join(" / ")}</p>}
       <label>영양관리</label>
       <p className="muted" style={{ margin: "4px 0" }}>급간식 운영일지 별도작성</p>
       {[["trainees","실습교사·자원봉사자"],["meeting","보육교직원 관리·회의"],["parents","부모와의 협력"],["visitors","방문자"]]
