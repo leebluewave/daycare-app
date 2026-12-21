@@ -100,7 +100,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
 
     <div className="card"><h3>직원 목록 ({employees.length}명)</h3>
       {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
-        <span><b>{e.name}</b> {e.position} · 남은 연차 {remainingLeave(e, requests)}일
+        <span><b>{e.position} {e.name}</b> · 남은 연차 {remainingLeave(e, requests)}일
           {e.auth_user_id ? " · 가입 완료" : " · 미가입"}</span>
         <span className="row">
           <button onClick={()=>setForm({...e, work_start_date:e.work_start_date||""})}>수정</button>
@@ -120,7 +120,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       <label>최종 결재자 (한 명)</label>
       <select value={set.final_approver_id||""} onChange={e=>setSet({...set,final_approver_id:e.target.value||null})}>
         <option value="">아직 지정 안 함</option>
-        {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} ({e.position})</option>)}
+        {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.position} {e.name}</option>)}
       </select>
       <label>반 이름 (쉼표로 구분)</label>
       <input value={(set.class_names||[]).join(",")} onChange={e=>setSet({...set,class_names:e.target.value.split(",").map(s=>s.trim()).filter(Boolean)})} />
