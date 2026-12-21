@@ -1,208 +1,306 @@
 "use client";
-import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL } from "@/lib/logic";
+import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL} from "@/lib/logic";
 
-export function Stamp({ emp }: { emp?: Employee | null }) {
-  if (!emp) return null;
-  if (emp.stamp_image) return <span className="stamp"><img src={emp.stamp_image} alt="도장" /></span>;
-  return <span className="stamp">{emp.name}</span>;
-}
-const blue = { background: "#dcebf7" } as const;
-
-export function LeaveForm({ req, emp, approver, settings, priv }: any) {
-  const kinds: [string, string[]][] = [["연가",["annual","am_half","pm_half","hourly"]],["경조휴가",["family_event"]],
-    ["병가",["sick"]],["공가",["official"]],["산전산후휴가",["maternity"]],["기타",["unpaid"]]];
-  return <div>
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
-      <h1 style={{letterSpacing:12}}>휴 가 신 청 서</h1>
-      <table className="sheet" style={{width:170}}><tbody>
-        <tr><th rowSpan={2} style={{width:34}}>결재</th><th>담당</th><th>원장</th></tr>
-        <tr><td style={{height:58}}><Stamp emp={emp}/></td>
-        <td>{req.status==="approved" ? <Stamp emp={approver}/> : ""}</td></tr>
-      </tbody></table>
-    </div>
-    <table className="sheet"><tbody>
-      <tr><th style={blue}>소속</th><td className="l">{settings.center_name}</td><th style={blue}>연락처</th><td>{priv?.contact||""}</td></tr>
-      <tr><th style={blue}>직위</th><td>{emp?.position}</td><th style={blue}>성명</th><td>{emp?.name}</td></tr>
-      <tr><th style={blue}>생년월일</th><td colSpan={3} className="l">{priv?.birth_date||""}</td></tr>
-      <tr><th style={blue}>휴가종류</th><td colSpan={3} className="l">
-        {kinds.map(([label,types])=>`${label}(${types.includes(req.type)?"○":" "})`).join("  ")}
-        {req.type==="unpaid" ? `  ${TYPE_LABEL[req.type]}` : ""}
-        {["am_half","pm_half","hourly"].includes(req.type) ? `  ${TYPE_LABEL[req.type]}` : ""}
-      </td></tr>
-      <tr><th style={blue}>휴가사유</th><td colSpan={3} className="l" style={{height:56}}>{req.reason}</td></tr>
-      <tr><th style={blue}>인수인계</th><td colSpan={3} className="l" style={{height:56}}>{req.handover}</td></tr>
-      <tr><th style={blue}>휴가기간</th><td colSpan={3} className="l">
-        {req.start_date}({weekday(req.start_date)}) ~ {req.end_date}({weekday(req.end_date)})
-        {req.start_time ? ` ${req.start_time}~${req.end_time}` : ""} (총 {req.days}일)
-      </td></tr>
-    </tbody></table>
-    <p style={{marginTop:36}}>상기와 같이 휴가를 신청하오니 허락하여 주시기 바랍니다.</p>
-    <p style={{textAlign:"right",marginTop:36}}>{req.created_at?.slice(0,10)}<br/>
-      신청인 {emp?.name} <Stamp emp={emp}/></p>
-  </div>;
+export function Stamp({ emp, small}: { emp?: Employee | null; small?: boolean}) {
+if (!emp) return null;
+const cls = small? "stamp stamp-sm": "stamp";
+if (emp.stamp_image) return <span className={cls}><img src={emp.stamp_image} alt="도장" /></span>;
+return <span className={cls}>{emp.name}</span>;
 }
 
-export function TripForm({ req, emp, approver, settings }: any) {
-  const t = req.trip || {}; const c = t.calc || {};
-  return <div>
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
-      <h2>개인출장신청 및 여비정산신청서</h2>
-      <table className="sheet" style={{width:190}}><tbody>
-        <tr><th rowSpan={2} style={{width:34}}>결재</th><th>담당자</th><th>원장</th></tr>
-        <tr><td style={{height:58}}><Stamp emp={emp}/></td>
-        <td>{req.status==="approved" ? <Stamp emp={approver}/> : ""}</td></tr>
-      </tbody></table>
-    </div>
-    <table className="sheet"><tbody>
-      <tr><th>직급</th><th>성명</th><th>출장지</th><th>출장목적</th><th>서명</th></tr>
-      <tr><td>{emp?.position}</td><td>{emp?.name}</td><td className="l">{t.destination}</td>
-        <td className="l">{req.reason}</td><td><Stamp emp={emp}/></td></tr>
-      <tr><th colSpan={5}>여비정산신청내역 및 출장복명내용</th></tr>
-      <tr><th>출장복명서</th><td colSpan={4} className="l">
-        일시 및 장소: {req.start_date} ~ {req.end_date}, {t.destination}<br/>수행사항: {t.report||req.handover||""}</td></tr>
-    </tbody></table>
-    <table className="sheet" style={{marginTop:12}}><tbody>
-      <tr><th>일자</th><th>교통편</th><th>출발지</th><th>도착지</th><th>등급</th><th>금액</th></tr>
-      <tr><td>{req.start_date}</td><td>{t.transportMode==="car"?"자가":"대중교통"}</td>
-        <td className="l">{settings.center_name}</td><td className="l">{t.destination}</td>
-        <td>{t.distanceKm?`${t.distanceKm}km`:""}</td><td>{won(c.transport||0)}</td></tr>
-      <tr><td colSpan={5} className="l">교통비 {won(c.transport||0)} · 일비 {won(c.daily||0)} · 식비 {won(c.meal||0)} · 숙박비 {won(c.lodging||0)}</td>
-        <td><b>합계 {won(c.total||0)}</b></td></tr>
-    </tbody></table>
-    <p style={{marginTop:28}}>「공무원여비규정」제16조 제1항 및 제2항에 따라 위와 같이 여비를 신청합니다.</p>
-    <p style={{textAlign:"right",marginTop:28}}>{req.created_at?.slice(0,10)}<br/>신청인 {emp?.name} <Stamp emp={emp}/></p>
-  </div>;
+const blue = { background: "#dbe5f1"} as const; // 휴가신청서·근무상황부 라벨 (연파랑)
+const peach = { background: "#f6c39a"} as const; // 운영일지 라벨 (살구)
+const peachLight = { background: "#fbe0cb"} as const;
+const grayBand = { background: "#f2f2f2"} as const; // 출장신청서 띠
+
+function Approval({ emp, approver, approved, label = "담당", headStyle}: any) {
+return <table className="sheet approval"><tbody>
+<tr><th rowSpan={2} style={{ width: 26,...(headStyle || {})}}>결<br/>재</th>
+<th style={headStyle}>{label}</th><th style={headStyle}>원장</th></tr>
+<tr><td className="approval-cell"><Stamp emp={emp} small /></td>
+<td className="approval-cell">{approved? <Stamp emp={approver} small />: ""}</td></tr>
+</tbody></table>;
+}
+const fmtDate = (d?: string) => {
+if (!d) return "";
+const [y, m, day] = d.slice(0, 10).split("-").map(Number);
+return `${y}년 ${m}월 ${day}일`;
+};
+
+export function LeaveForm({ req, emp, approver, settings, priv}: any) {
+const kinds: [string, string[]][] = [["연가", ["annual", "am_half", "pm_half", "hourly"]], ["경조휴가", ["family_event"]],
+["병가", ["sick"]], ["공가", ["official"]], ["산전산후휴가", ["maternity"]], ["기타", ["unpaid"]]];
+const extra = req.type === "unpaid"? TYPE_LABEL[req.type]
+: ["am_half", "pm_half", "hourly"].includes(req.type)? TYPE_LABEL[req.type]: "";
+return <div className="form-page">
+<style>{`@media print { @page { size: A4 portrait; margin: 12mm 14mm;}}`}</style>
+<div className="form-head">
+<h1 className="form-title" style={{ letterSpacing: 14}}>휴 가 신 청 서</h1>
+<Approval emp={emp} approver={approver} approved={req.status === "approved"} headStyle={blue} />
+</div>
+<table className="sheet form-table"><colgroup>
+<col style={{ width: "16%"}} /><col style={{ width: "17%"}} /><col style={{ width: "16%"}} />
+<col style={{ width: "17%"}} /><col style={{ width: "16%"}} /><col style={{ width: "18%"}} /></colgroup><tbody>
+<tr><th style={blue}>소 속</th><td colSpan={2}>{settings.center_name}</td>
+<th style={blue}>연락처</th><td colSpan={2}>{priv?.contact || ""}</td></tr>
+<tr><th style={blue}>직 위</th><td>{emp?.position}</td><th style={blue}>성 명</th><td>{emp?.name}</td>
+<th style={blue}>생년월일</th><td>{priv?.birth_date || ""}</td></tr>
+<tr><th style={blue}>휴가종류</th><td colSpan={5} className="leave-kinds">
+{kinds.map(([label, types]) =>
+<span key={label} className="leave-kind">{label} ( {types.includes(req.type)? "○": "　"})</span>)}
+{extra && <span className="leave-kind">{extra}</span>}
+</td></tr>
+<tr><th style={blue}>휴가사유</th><td colSpan={5} style={{ height: 118}}>{req.reason}</td></tr>
+<tr><th style={blue}>인수인계</th><td colSpan={5} style={{ height: 118}}>{req.handover}</td></tr>
+<tr><th style={blue}>휴가기간</th><td colSpan={5}>
+{fmtDate(req.start_date)} ~ {fmtDate(req.end_date)}
+{req.start_time? ` ${req.start_time}~${req.end_time}`: ""}　총 ( {req.days})일간
+</td></tr>
+<tr><td colSpan={6} className="form-foot">
+<p>상기와 같이 휴가를 신청하오니 허락하여 주시기 바랍니다.</p>
+<p>{fmtDate(req.created_at?.slice(0, 10))}</p>
+<p className="sign-line">신 청 인:　{emp?.name} (인) <Stamp emp={emp} small /></p>
+</td></tr>
+</tbody></table>
+</div>;
 }
 
-export function MonthlySheet({ month, employees, attendance, requests, settings }: any) {
-  const [y,m] = month.split("-").map(Number);
-  const days = eachDate(`${month}-01`, `${month}-${String(new Date(y,m,0).getDate()).padStart(2,"0")}`);
-  const mark = (empId:string, date:string) => {
-    const req = requests.find((r:LeaveRequest)=>r.employee_id===empId && r.status==="approved"
-      && r.start_date<=date && r.end_date>=date);
-    if (req) {
-      if (req.type==="trip") return <span style={{border:"1px solid #000",borderRadius:"50%",padding:"1px 3px"}}>출</span>;
-      const map:Record<string,string>={annual:"-",am_half:"오전반차",pm_half:"오후반차",hourly:"시간연차",
-        unpaid:"무급",family_event:"경조",sick:"병가",official:"공가",maternity:"산전산후"};
-      return map[req.type]||"";
-    }
-    const a = attendance.find((x:any)=>x.employee_id===empId && x.work_date===date);
-    return a ? ATT_LABEL[a.status]||"" : "";
-  };
-  return <div>
-    <style>{`@media print { @page { size: A4 landscape; margin: 8mm; } }`}</style>
-    <h2 style={{textAlign:"center"}}>{settings.center_name} {y}년 {m}월 출근부</h2>
-    <table className="sheet" style={{fontSize:10}}><thead>
-      <tr><th>직급</th><th>성명</th>{days.map(d=><th key={d} style={{color:[0,6].includes(new Date(d+"T00:00:00").getDay())?"#c0392b":"#000"}}>
-        {Number(d.slice(8))}<br/>{weekday(d)}</th>)}</tr></thead>
-      <tbody>{employees.map((e:Employee)=><tr key={e.id}><td>{e.position}</td><td>{e.name}</td>
-        {days.map(d=><td key={d}>{mark(e.id,d)}</td>)}</tr>)}</tbody>
-    </table>
-    <p className="muted">○ 출근 · △ 지각 · - 연차 · 오전/오후반차 · 무급 · 경조 · 병가 · 공가 · 산전산후 · 동그라미 안 출: 출장</p>
-  </div>;
+export function TripForm({ req, emp, approver, settings}: any) {
+const t = req.trip || {}; const c = t.calc || {};
+const amounts: [string, number][] = [["교통비", c.transport || 0], ["일비", c.daily || 0],
+["식비", c.meal || 0], ["숙박비", c.lodging || 0]];
+return <div className="form-page">
+<style>{`@media print { @page { size: A4 portrait; margin: 12mm 14mm;}}`}</style>
+<div className="form-head">
+<h1 className="form-title" style={{ fontSize: 23}}>개인출장신청 및 여비정산신청서</h1>
+<Approval emp={emp} approver={approver} approved={req.status === "approved"} label="담당자" />
+</div>
+<table className="sheet form-table"><colgroup>
+<col style={{ width: "9%"}} /><col style={{ width: "15%"}} /><col style={{ width: "13%"}} />
+<col style={{ width: "12%"}} /><col style={{ width: "10%"}} /><col style={{ width: "11%"}} />
+<col style={{ width: "30%"}} /></colgroup><tbody>
+<tr><td colSpan={7} className="l" style={grayBand}>　다음과 같이 출장을 명함.</td></tr>
+<tr><th>직 급</th><th>성 명</th><th colSpan={2}>출장지</th><th colSpan={2}>출장목적</th><th>서 명</th></tr>
+<tr style={{ height: 52}}><td>{emp?.position}</td><td>{emp?.name}</td><td colSpan={2}>{t.destination}</td>
+<td colSpan={2}>{req.reason}</td><td><Stamp emp={emp} small /></td></tr>
+<tr><th colSpan={7} style={grayBand}>여비정산신청내역 및 출장복명내용</th></tr>
+<tr><th rowSpan={2}>출<br/>장<br/>복<br/>명<br/>서</th><th>일시 및 장소</th>
+<td colSpan={5} className="l" style={{ height: 52}}>
+{fmtDate(req.start_date)}({weekday(req.start_date)}){req.end_date!== req.start_date? ` ~ ${fmtDate(req.end_date)}(${weekday(req.end_date)})`: ""}
+{req.start_time? ` ${req.start_time}~`: ""}<br />{t.address || t.destination || ""}</td></tr>
+<tr><th>수행사항</th><td colSpan={5} className="l" style={{ height: 92}}>{t.report || req.handover || ""}</td></tr>
+<tr><th rowSpan={6}><u>운 임</u></th><th><u>일 자</u></th><th><u>교통편</u></th><th><u>출발지</u></th>
+<th><u>도착지</u></th><th><u>등 급</u></th><th><u>금 액</u></th></tr>
+{amounts.map(([label, amt], i) =>
+<tr key={label} style={{ height: 30}}>
+<td>{i === 0? `${Number(req.start_date.slice(5, 7))}월${Number(req.start_date.slice(8))}일`: ""}</td>
+<td>{i === 0? (t.transportMode === "car"? "자가": "대중교통"): ""}</td>
+<td>{i === 0? settings.center_name: ""}</td>
+<td>{i === 0? (t.destination || ""): ""}</td>
+<td>{i === 0 && t.distanceKm? `${t.distanceKm}km`: ""}</td>
+<td>{label} {won(amt)}</td></tr>)}
+<tr style={{ height: 30}}><td colSpan={5}></td><td>합계 {won(c.total || 0)}</td></tr>
+<tr><td colSpan={7} className="form-foot">
+<p className="l">「공무원여비규정」제16조 제1항 및 제2항의 규정에 의하여 관계서류를 첨부하여 위와 같이<br />여비의 정산을 신청합니다.</p>
+<p>{fmtDate(req.created_at?.slice(0, 10))}</p>
+<p className="sign-line">신청인 성명　{emp?.name} (인) <Stamp emp={emp} small /></p>
+</td></tr>
+</tbody></table>
+</div>;
 }
 
-export function WorkLog({ month, requests, employees, approver }: any) {
-  const rows = requests.filter((r:LeaveRequest)=>r.status==="approved" && r.start_date.startsWith(month))
-    .sort((a:LeaveRequest,b:LeaveRequest)=>a.start_date.localeCompare(b.start_date));
-  const empOf = (id:string)=>employees.find((e:Employee)=>e.id===id);
-  return <div>
-    <h2 style={{textAlign:"center"}}>근 무 상 황 부 ({month})</h2>
-    <table className="sheet"><thead><tr>
-      <th style={{width:"13%"}}>종별</th><th style={{width:"27%"}}>일시</th>
-      <th>사유 또는 용무</th><th style={{width:"11%"}}>본인</th><th style={{width:"11%"}}>원장</th></tr></thead>
-      <tbody>{rows.map((r:LeaveRequest)=><tr key={r.id}>
-        <td>{TYPE_LABEL[r.type]}</td>
-        <td>{r.start_date}{r.end_date!==r.start_date?`~${r.end_date}`:""}
-          {r.start_time?` (${r.start_time}~${r.end_time})`:""} / {r.days}일</td>
-        <td className="l">{r.type==="trip" ? `${r.trip?.destination||""} ${r.reason}`.trim() : r.reason}</td>
-        <td><Stamp emp={empOf(r.employee_id)}/></td><td><Stamp emp={approver}/></td></tr>)}
-        {rows.length===0 && <tr><td colSpan={5}>기록이 없어요</td></tr>}
-      </tbody></table>
-    <p className="muted">※ ‘종별’은 휴가(연가, 병가, 공가, 특별휴가), 지참, 조퇴, 외출, 출장, 결근 등을 기록.</p>
-  </div>;
+export function MonthlySheet({ month, employees, attendance, requests, settings}: any) {
+const [y, m] = month.split("-").map(Number);
+const days = eachDate(`${month}-01`, `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`);
+const mark = (empId: string, date: string) => {
+const req = requests.find((r: LeaveRequest) => r.employee_id === empId && r.status === "approved"
+&& r.start_date <= date && r.end_date >= date);
+if (req) {
+if (req.type === "trip") return <span style={{ border: "1px solid #000", borderRadius: "50%", padding: "1px 3px"}}>출</span>;
+const map: Record<string, string> = { annual: "-", am_half: "오전반차", pm_half: "오후반차", hourly: "시간연차",
+unpaid: "무급", family_event: "경조", sick: "병가", official: "공가", maternity: "산전산후"};
+return map[req.type] || "";
+}
+const a = attendance.find((x: any) => x.employee_id === empId && x.work_date === date);
+return a? ATT_LABEL[a.status] || "": "";
+};
+return <div className="form-page">
+<style>{`@media print { @page { size: A4 landscape; margin: 8mm;}}`}</style>
+<h2 style={{ textAlign: "center"}}>{settings.center_name} {y}년 {m}월 출근부</h2>
+<table className="sheet" style={{ fontSize: 10}}><thead>
+<tr><th>직급</th><th>성명</th>{days.map(d => <th key={d} style={{ color: [0, 6].includes(new Date(d + "T00:00:00").getDay())? "#c0392b": "#000"}}>
+{Number(d.slice(8))}<br />{weekday(d)}</th>)}</tr></thead>
+<tbody>{employees.map((e: Employee) => <tr key={e.id}><td>{e.position}</td><td>{e.name}</td>
+{days.map(d => <td key={d}>{mark(e.id, d)}</td>)}</tr>)}</tbody>
+</table>
+<p className="muted">○ 출근 · △ 지각 · - 연차 · 오전/오후반차 · 무급 · 경조 · 병가 · 공가 · 산전산후 · 동그라미 안 출: 출장</p>
+</div>;
 }
 
-export function OperationLog({ weekStart, data, settings, duty, employees }: any) {
-  const days = Array.from({length:6},(_,i)=>{
-    const d=new Date(weekStart+"T00:00:00"); d.setDate(d.getDate()+i);
-    return d.toISOString().slice(0,10).replace(/T.*/,"") && `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-  });
-  const day = (d:string)=>data.days?.[d]||{};
-  const dutyNames = (d:string,slot:string)=>duty.filter((x:any)=>x.work_date===d&&x.slot===slot)
-    .map((x:any)=>employees.find((e:Employee)=>e.id===x.employee_id)).filter(Boolean);
-  return <div>
-    <style>{`@media print { @page { size: A4 landscape; margin: 8mm; } }`}</style>
-    <div style={{display:"flex",justifyContent:"space-between"}}>
-      <h2>{settings.center_name} 운영일지 ({days[0]} ~ {days[5]})</h2>
-      <table className="sheet" style={{width:160}}><tbody>
-        <tr><th rowSpan={2}>결재</th><th>담당</th><th>원장</th></tr><tr><td style={{height:44}}></td><td></td></tr>
-      </tbody></table>
-    </div>
-    <p>입소 영유아 성명(반명): {data.enrolled||""}　퇴소 영유아 성명(반명): {data.withdrawn||""}</p>
-    <table className="sheet" style={{fontSize:11}}><thead><tr><th>구분</th>
-      {days.map(d=><th key={d}>{d.slice(5)}({weekday(d)})</th>)}</tr></thead><tbody>
-      <tr><th>미세먼지 10:00</th>{days.map(d=><td key={d}>{day(d).pm10_10||""}</td>)}</tr>
-      <tr><th>초미세먼지 10:00</th>{days.map(d=><td key={d}>{day(d).pm25_10||""}</td>)}</tr>
-      <tr><th>미세먼지 16:00</th>{days.map(d=><td key={d}>{day(d).pm10_16||""}</td>)}</tr>
-      <tr><th>초미세먼지 16:00</th>{days.map(d=><td key={d}>{day(d).pm25_16||""}</td>)}</tr>
-      <tr><th>행사 및 특이사항</th>{days.map(d=><td key={d} className="l">{day(d).events||""}</td>)}</tr>
-      {(settings.class_names||[]).map((c:string)=><tr key={c}><th style={{whiteSpace:"nowrap"}}>{c} 현원/결석/출석</th>
-        {days.map(d=>{const v=day(d).classes?.[c]||{};return <td key={d}>{v.present??""}/{v.absent??""}/{v.attend??""}</td>;})}</tr>)}
-      <tr><th>영양관리</th><td colSpan={6}>급간식 운영일지 별도작성</td></tr>
-      <tr><th>실습교사·자원봉사자</th>{days.map(d=><td key={d} className="l">{day(d).trainees||""}</td>)}</tr>
-      <tr><th>보육교직원 관리·회의</th>{days.map(d=><td key={d} className="l">{day(d).meeting||""}</td>)}</tr>
-      <tr><th>부모와의 협력</th>{days.map(d=><td key={d} className="l">{day(d).parents||""}</td>)}</tr>
-      <tr><th>방문자</th>{days.map(d=><td key={d} className="l">{day(d).visitors||""}</td>)}</tr>
-      <tr><th>오전 당직</th>{days.map(d=><td key={d}>{dutyNames(d,"morning").map((e:any)=>
-        <span key={e.id}>{e.name}(인) <Stamp emp={e}/></span>)}</td>)}</tr>
-      <tr><th>오후 당직</th>{days.map(d=><td key={d}>{dutyNames(d,"afternoon").map((e:any)=>
-        <span key={e.id}>{e.name}(인) <Stamp emp={e}/></span>)}</td>)}</tr>
-    </tbody></table>
-    <p className="muted">미세먼지·초미세먼지 출처: {data.dustSource||"한국환경공단 에어코리아"}</p>
-  </div>;
+export function WorkLog({ month, requests, employees, approver}: any) {
+const rows = requests.filter((r: LeaveRequest) => r.status === "approved" && r.start_date.startsWith(month))
+.sort((a: LeaveRequest, b: LeaveRequest) => a.start_date.localeCompare(b.start_date));
+const empOf = (id: string) => employees.find((e: Employee) => e.id === id);
+const pad = Math.max(0, 15 - rows.length);
+return <div className="form-page">
+<style>{`@media print { @page { size: A4 portrait; margin: 12mm 14mm;}}`}</style>
+<h1 className="form-title" style={{ textAlign: "center", letterSpacing: 16, margin: "18px 0 22px"}}>근 무 상 황 부</h1>
+<table className="sheet form-table worklog"><colgroup>
+<col style={{ width: "9%"}} /><col style={{ width: "23%"}} /><col style={{ width: "9%"}} />
+<col style={{ width: "37%"}} /><col style={{ width: "11%"}} /><col style={{ width: "11%"}} /></colgroup>
+<thead>
+<tr><th rowSpan={2} style={{...blue, color: "#1f3864"}}>종별</th>
+<th colSpan={2} style={blue}>일시</th>
+<th rowSpan={2} style={blue}>사유 또는 용무</th>
+<th colSpan={2} style={blue}>결 재</th></tr>
+<tr><th style={blue}>일자<br />(시작시간 ~ 종료시간)</th><th style={blue}>일수<br />(시간)</th>
+<th style={blue}>본인</th><th style={blue}>원장</th></tr>
+</thead>
+<tbody>
+{rows.map((r: LeaveRequest) => <tr key={r.id}>
+<td>{TYPE_LABEL[r.type]}</td>
+<td>{r.start_date}{r.end_date!== r.start_date? ` ~ ${r.end_date}`: ""}
+{r.start_time? <><br />({r.start_time} ~ {r.end_time})</>: ""}</td>
+<td>{r.days}</td>
+<td className="l">{r.type === "trip"? `${r.trip?.destination || ""} ${r.reason}`.trim(): r.reason}</td>
+<td><Stamp emp={empOf(r.employee_id)} small /></td><td><Stamp emp={approver} small /></td></tr>)}
+{Array.from({ length: pad}, (_, i) => <tr key={`pad${i}`}><td></td><td></td><td></td><td></td><td></td><td></td></tr>)}
+</tbody></table>
+<p className="worklog-note">※ ‘종별’은 <u>휴가(연가, 병가, 공가, 특별휴가), 지참, 조퇴, 외출, 출장, 결근</u> 등을 기록</p>
+</div>;
 }
 
-export function OperationLogDay({ date, data, settings, duty, employees }: any) {
-  const day = data.days?.[date] || {};
-  const dutyNames = (slot:string)=>duty.filter((x:any)=>x.work_date===date&&x.slot===slot)
-    .map((x:any)=>employees.find((e:Employee)=>e.id===x.employee_id)).filter(Boolean);
-  const classes: string[] = settings.class_names || [];
-  const sum = (k:string)=>classes.reduce((s,c)=>s+(Number(day.classes?.[c]?.[k])||0),0);
-  const row = (label:string, value:any, height?:number) =>
-    <tr><th style={{width:"28%",whiteSpace:"nowrap"}}>{label}</th>
-      <td className="l" style={height?{height}:{}}>{value}</td></tr>;
-  return <div>
-    <style>{`@media print { @page { size: A4 portrait; margin: 10mm; } }`}</style>
-    <div style={{display:"flex",justifyContent:"space-between"}}>
-      <h2>{settings.center_name} 운영일지</h2>
-      <table className="sheet" style={{width:160}}><tbody>
-        <tr><th rowSpan={2}>결재</th><th>담당</th><th>원장</th></tr><tr><td style={{height:44}}></td><td></td></tr>
-      </tbody></table>
-    </div>
-    <table className="sheet" style={{fontSize:12}}><tbody>
-      {row("일시", `${date} (${weekday(date)}요일)`)}
-      {row("입소 영유아 성명(반명)", data.enrolled||"")}
-      {row("퇴소 영유아 성명(반명)", data.withdrawn||"")}
-      {row("미세먼지 10:00", day.pm10_10||"")}
-      {row("초미세먼지 10:00", day.pm25_10||"")}
-      {row("미세먼지 16:00", day.pm10_16||"")}
-      {row("초미세먼지 16:00", day.pm25_16||"")}
-      {row("행사 및 특이사항", day.events||"", 72)}
-      {classes.map(c=>{const v=day.classes?.[c]||{};
-        return <tr key={c}><th style={{whiteSpace:"nowrap"}}>{c} 현원/결석/출석</th>
-          <td className="l">{v.present??""} / {v.absent??""} / {v.attend??""}</td></tr>;})}
-      {classes.length>0 && row("합계 현원/결석/출석", `${sum("present")} / ${sum("absent")} / ${sum("attend")}`)}
-      {row("영양관리", "급간식 운영일지 별도작성")}
-      {row("실습교사·자원봉사자", day.trainees||"", 40)}
-      {row("보육교직원 관리·회의", day.meeting||"", 56)}
-      {row("부모와의 협력", day.parents||"", 40)}
-      {row("방문자", day.visitors||"", 40)}
-      {row("오전 당직", dutyNames("morning").map((e:any)=>
-        <span key={e.id} style={{marginRight:12}}>{e.name}(인) <Stamp emp={e}/></span>))}
-      {row("오후 당직", dutyNames("afternoon").map((e:any)=>
-        <span key={e.id} style={{marginRight:12}}>{e.name}(인) <Stamp emp={e}/></span>))}
-    </tbody></table>
-    <p className="muted">미세먼지·초미세먼지 출처: {data.dustSource||"한국환경공단 에어코리아"}</p>
-  </div>;
+function opDays(weekStart: string) {
+return Array.from({ length: 6}, (_, i) => {
+const d = new Date(weekStart + "T00:00:00"); d.setDate(d.getDate() + i);
+return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+});
+}
+const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+const mdShort = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8))}`;
+
+export function OperationLog({ weekStart, data, settings, duty, employees}: any) {
+const days = opDays(weekStart);
+const day = (d: string) => data.days?.[d] || {};
+const classes: string[] = settings.class_names?.length? settings.class_names: ["봄", "여름", "가을", "겨울"];
+const subCols = ["계",...classes];
+const dutyOf = (d: string, slot: string) => duty.filter((x: any) => x.work_date === d && x.slot === slot)
+.map((x: any) => employees.find((e: Employee) => e.id === x.employee_id)).filter(Boolean);
+const classVal = (d: string, sub: string, k: string) => {
+if (sub!== "계") return day(d).classes?.[sub]?.[k]?? "";
+const vals = classes.map(c => day(d).classes?.[c]?.[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
+return vals.length? vals.reduce((s: number, v: any) => s + (Number(v) || 0), 0): "";
+};
+const weekNo = Math.ceil(Number(days[0].slice(8)) / 7);
+const dutyCell = (d: string, emp: any, showIn: boolean) =>
+<td key={d} colSpan={subCols.length} className="duty-cell">{emp? <>{emp.name} (인) <Stamp emp={emp} small /></>: showIn? "(인)": ""}</td>;
+return <div className="form-page op-week">
+<style>{`@media print { @page { size: A4 landscape; margin: 7mm 8mm;}}`}</style>
+<div className="form-head">
+<h1 className="form-title" style={{ fontSize: 21, marginLeft: "12%"}}>
+어린이집 운영일지　({md(days[0])} ~ {md(days[5])})　{Number(days[0].slice(5, 7))}월 {weekNo}주</h1>
+<Approval label="담당" headStyle={peach} />
+</div>
+<table className="sheet op-table"><colgroup>
+<col style={{ width: "3.5%" }} /><col style={{ width: "3.5%" }} />
+{days.flatMap(d => subCols.map(s => <col key={d + s} />))}
+</colgroup><tbody>
+<tr><th colSpan={2} style={peach}>영유아<br />입/퇴소</th>
+<th colSpan={subCols.length * 3} style={peach}>입소 영유아 성명 (반명)</th>
+<th colSpan={subCols.length * 3} style={peach}>퇴소 영유아 성명 (반명)</th></tr>
+<tr><th colSpan={2} style={peach}></th>
+<td colSpan={subCols.length * 3} className="l">{data.enrolled || ""}</td>
+<td colSpan={subCols.length * 3} className="l">{data.withdrawn || ""}</td></tr>
+<tr><th colSpan={2} style={peach}>일시</th>
+{days.map(d => <th key={d} colSpan={subCols.length} style={peach}>{weekday(d)} ({mdShort(d)})</th>)}</tr>
+<tr><th colSpan={2} style={peach}>미세먼지<br />초미세먼지</th>
+{days.map(d => <td key={d} colSpan={subCols.length} className="dust-cell">
+<span>10:00: {day(d).pm10_10 || ""}</span><span>16:00: {day(d).pm10_16 || ""}</span>
+<span>10:00: {day(d).pm25_10 || ""}</span><span>16:00: {day(d).pm25_16 || ""}</span>
+</td>)}</tr>
+<tr className="op-tall"><th colSpan={2} style={peach}>행사 및<br />특이사항</th>
+{days.map(d => <td key={d} colSpan={subCols.length} className="l top">{day(d).events || ""}</td>)}</tr>
+<tr><th colSpan={2} style={peach}>반</th>
+{days.flatMap(d => subCols.map(s => <th key={d + s} style={{...peach, fontSize: 9, whiteSpace: "nowrap"}}>{s}</th>))}</tr>
+{([["현원", "present"], ["결석", "absent"], ["출석", "attend"]] as const).map(([label, k]) =>
+<tr key={k} className="op-class-row"><th colSpan={2} style={peach}>{label}</th>
+{days.flatMap(d => subCols.map(s => <td key={d + s}>{classVal(d, s, k)}</td>))}</tr>)}
+<tr><th colSpan={2} style={peach}>영양관리</th>
+<td colSpan={subCols.length * 6} style={peachLight}>급간식 운영일지 별도작성</td></tr>
+<tr><th colSpan={2} style={peach}>실습교사·<br />자원봉사자</th>
+<td colSpan={subCols.length * 6} className="l">
+{days.map(d => day(d).trainees).filter(Boolean).join("　")}</td></tr>
+<tr className="op-tall"><th colSpan={2} style={peach}>보육교직원<br />관리·회의</th>
+{days.map(d => <td key={d} colSpan={subCols.length} className="l top">{day(d).meeting || ""}</td>)}</tr>
+<tr className="op-tall"><th colSpan={2} style={peach}>부모와의<br />협력</th>
+{days.map(d => <td key={d} colSpan={subCols.length} className="l top">{day(d).parents || ""}</td>)}</tr>
+<tr className="op-tall"><th colSpan={2} style={peach}>방문자</th>
+{days.map(d => <td key={d} colSpan={subCols.length} className="l top">{day(d).visitors || ""}</td>)}</tr>
+<tr><th rowSpan={5} style={{...peach, width: "3.5%"}}>당<br />직</th>
+<th style={peach}>오전</th>
+{days.map((d, i) => dutyCell(d, dutyOf(d, "morning")[0], i < 5))}</tr>
+{[0, 1, 2, 3].map(r =>
+<tr key={r}>{r === 0 && <th rowSpan={4} style={peach}>오후</th>}
+{days.map((d, i) => dutyCell(d, dutyOf(d, "afternoon")[r], i < 5))}</tr>)}
+</tbody></table>
+<p className="op-source">미세먼지·초미세먼지 출처: {data.dustSource || "한국환경공단 에어코리아"}</p>
+</div>;
+}
+
+export function OperationLogDay({ date, data, settings, duty, employees}: any) {
+const day = data.days?.[date] || {};
+const classes: string[] = settings.class_names?.length? settings.class_names: ["봄", "여름", "가을", "겨울"];
+const dutyOf = (slot: string) => duty.filter((x: any) => x.work_date === date && x.slot === slot)
+.map((x: any) => employees.find((e: Employee) => e.id === x.employee_id)).filter(Boolean);
+const sum = (k: string) => {
+const vals = classes.map(c => day.classes?.[c]?.[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
+return vals.length? vals.reduce((s: number, v: any) => s + (Number(v) || 0), 0): "";
+};
+const afternoon = dutyOf("afternoon");
+return <div className="form-page op-day">
+<style>{`@media print { @page { size: A4 portrait; margin: 10mm 12mm;}}`}</style>
+<div className="form-head">
+<h1 className="form-title" style={{ fontSize: 21, marginLeft: "18%"}}>
+어린이집 운영일지　({md(date)} {weekday(date)}요일)</h1>
+<Approval label="담당" headStyle={peach} />
+</div>
+<table className="sheet op-table"><colgroup>
+<col style={{ width: "20%"}} /><col /><col /><col /><col /><col />
+</colgroup><tbody>
+<tr><th style={peach}>영유아 입/퇴소</th>
+<th colSpan={2} style={peach}>입소 영유아 성명 (반명)</th>
+<th colSpan={3} style={peach}>퇴소 영유아 성명 (반명)</th></tr>
+<tr><th style={peach}></th>
+<td colSpan={2} className="l">{data.enrolled || ""}</td>
+<td colSpan={3} className="l">{data.withdrawn || ""}</td></tr>
+<tr><th style={peach}>일시</th><td colSpan={5}>{fmtDate(date)} ({weekday(date)}요일)</td></tr>
+<tr><th style={peach}>미세먼지<br />초미세먼지</th>
+<td colSpan={5} className="dust-cell day">
+<span>미세먼지 10:00: {day.pm10_10 || ""}</span><span>16:00: {day.pm10_16 || ""}</span>
+<span>초미세먼지 10:00: {day.pm25_10 || ""}</span><span>16:00: {day.pm25_16 || ""}</span>
+</td></tr>
+<tr className="op-tall"><th style={peach}>행사 및 특이사항</th>
+<td colSpan={5} className="l top">{day.events || ""}</td></tr>
+<tr><th style={peach}>반</th><th style={peach}>계</th>
+{classes.map(c => <th key={c} style={{...peach, whiteSpace: "nowrap"}}>{c}</th>)}</tr>
+{([["현원", "present"], ["결석", "absent"], ["출석", "attend"]] as const).map(([label, k]) =>
+<tr key={k}><th style={peach}>{label}</th><td>{sum(k)}</td>
+{classes.map(c => <td key={c}>{day.classes?.[c]?.[k]?? ""}</td>)}</tr>)}
+<tr><th style={peach}>영양관리</th><td colSpan={5} style={peachLight}>급간식 운영일지 별도작성</td></tr>
+<tr><th style={peach}>실습교사·자원봉사자</th><td colSpan={5} className="l">{day.trainees || ""}</td></tr>
+<tr className="op-tall"><th style={peach}>보육교직원 관리·회의</th>
+<td colSpan={5} className="l top">{day.meeting || ""}</td></tr>
+<tr className="op-tall"><th style={peach}>부모와의 협력</th>
+<td colSpan={5} className="l top">{day.parents || ""}</td></tr>
+<tr className="op-tall"><th style={peach}>방문자</th>
+<td colSpan={5} className="l top">{day.visitors || ""}</td></tr>
+<tr><th rowSpan={5} style={peach}>당직</th>
+<td colSpan={5} className="duty-cell">오전　{dutyOf("morning")[0]
+? <>{dutyOf("morning")[0].name} (인) <Stamp emp={dutyOf("morning")[0]} small /></>: "(인)"}</td></tr>
+{[0, 1, 2, 3].map(r =>
+<tr key={r}><td colSpan={5} className="duty-cell">{r === 0? "오후　": "　　　"}
+{afternoon[r]? <>{afternoon[r].name} (인) <Stamp emp={afternoon[r]} small /></>: "(인)"}</td></tr>)}
+</tbody></table>
+<p className="op-source">미세먼지·초미세먼지 출처: {data.dustSource || "한국환경공단 에어코리아"}</p>
+</div>;
 }
