@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, remainingLeave } from "@/lib/logic";
+import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, remainingLeave, sortEmployees } from "@/lib/logic";
 
 const blankPerms = { approve:false, attendance:false, operation:false, worklog:false, staff:false };
 
-export default function Admin({ employees, settings, requests, reload }: any) {
+export default function Admin({ employees: rawEmployees, settings, requests, reload }: any) {
+  const employees = sortEmployees(rawEmployees || []);
   const [form, setForm] = useState<any>({ name:"", position:"보육교사", work_start_date:"",
     leave_generated:0, leave_used_before:0, permissions:{...blankPerms} });
   const [bulk, setBulk] = useState("");

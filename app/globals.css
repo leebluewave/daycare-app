@@ -197,3 +197,27 @@ td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a; }
 .ledger-print .ledger-hist { min-width: 0; line-height: 1.6; }
 .ledger-print .ledger-chip { font-size: 8.5px; background: #fff; border-color: #999; }
 @media print { @page ledger-landscape { size: A4 landscape; margin: 0; } }
+
+/* 오늘 출근: 이날 현황 (2열 그리드 + 상태 칩, 베이지 색감) */
+.today-summary { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 10px; }
+.today-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+@media (max-width: 380px) { .today-grid { grid-template-columns: 1fr; } }
+.today-person { display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  background: #fdf6e7 !important; border: 1px solid #ecdcbd; border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.today-person.is-me { border-color: #c9a45f; box-shadow: inset 0 0 0 1px #c9a45f; }
+.today-who { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; font-size: 14.5px; }
+.today-pos { color: #8a765c; font-size: 11.5px; white-space: nowrap; }
+.duty-badge { background: #f3e3bd !important; color: #7c5514; border: 1px solid #e3cd97;
+  border-radius: 999px; padding: 0 6px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.chip { flex: none; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700;
+  border: 1px solid transparent; white-space: nowrap; line-height: 1.55; }
+.chip.c-present { background: #dcefd8 !important; color: #2e6b34; border-color: #b7dcb0; }
+.chip.c-late { background: #fdf0c2 !important; color: #8a6508; border-color: #eed98f; }
+.chip.c-annual { background: #dbe7f7 !important; color: #2f5b96; border-color: #b9d0ee; }
+.chip.c-half { background: #d8f0ee !important; color: #1f6f6a; border-color: #aedcd8; }
+.chip.c-family { background: #fbe3e8 !important; color: #9c3a54; border-color: #f3c3d0; }
+.chip.c-trip { background: #e4e0f5 !important; color: #55449c; border-color: #c9c0e8; }
+.chip.c-sick { background: #fde6d2 !important; color: #9a5a1e; border-color: #f5cda3; }
+.chip.c-official { background: #e8e2f2 !important; color: #5f4b8b; border-color: #d2c6e6; }
+.chip.c-unpaid { background: #ece5da !important; color: #6f5f4a; border-color: #d8cbb6; }
+.chip.c-none { background: #f0eadd !important; color: #9a8a72; border-color: #e0d4bd; }

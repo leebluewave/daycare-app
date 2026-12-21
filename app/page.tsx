@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Employee, LeaveRequest, POSITIONS, Settings, TYPE_LABEL, addDays, calcTrip,
-  remainingLeave, requestDays, todayStr, weekday, won } from "@/lib/logic";
+  remainingLeave, requestDays, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
 import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
 import Operation from "@/components/operation";
@@ -66,7 +66,7 @@ export default function Home() {
           : "어린이집 설정 행이 없어요. Supabase SQL Editor에서 migration.sql을 다시 실행해주세요. 일단 기본 설정으로 진행합니다.");
       }
       setLoadError(errors.join(" / "));
-      const emps = (emp.data || []) as Employee[];
+      const emps = sortEmployees((emp.data || []) as Employee[]);
       setEmployees(emps);
       setSettings(set.data ? { ...DEFAULT_SETTINGS, ...set.data } : DEFAULT_SETTINGS);
       setRequests(req.data || []);
@@ -178,14 +178,47 @@ export default function Home() {
           <button key={slot} className={duty.some(d=>d.employee_id===me.id&&d.work_date===date&&d.slot===slot)?"sel":""}
             onClick={()=>toggleDuty(slot)}>{slot==="morning"?"오전 당직":"오후 당직"}</button>)}
       </div>
-      <h4>이날 현황</h4>
-      {employees.map(e=>{
-        const a = attendance.find(x=>x.employee_id===e.id&&x.work_date===date);
-        const r = requests.find(x=>x.employee_id===e.id&&x.start_date<=date&&x.end_date>=date&&x.status!=="cancelled"&&x.status!=="rejected");
-        return <div key={e.id} className="row" style={{justifyContent:"space-between"}}>
-          <span>{e.name} <span className="muted">{e.position}</span></span>
-          <span>{r ? `${TYPE_LABEL[r.type]}${r.status==="pending"?" (승인 대기)":""}` : a ? (a.status==="present"?"출근":a.status==="late"?"지각":a.status) : "-"}</span>
-        </div>;})}
+      <h4 style={{marginBottom:6}}>이날 현황 <span className="muted">({employees.length}명)</span></h4>
+      {(()=>{
+        const statusOf = (e: Employee) => {
+          const a = attendance.find(x=>x.employee_id===e.id&&x.work_date===date);
+          const r = requests.find(x=>x.employee_id===e.id&&x.start_date<=date&&x.end_date>=date&&x.status!=="cancelled"&&x.status!=="rejected");
+          if (r) return { label: TYPE_LABEL[r.type] + (r.status==="pending" ? "·대기" : ""),
+            cls: r.type==="annual"||r.type==="hourly" ? "c-annual"
+              : r.type==="am_half"||r.type==="pm_half" ? "c-half"
+              : r.type==="family_event"||r.type==="maternity" ? "c-family"
+              : r.type==="trip" ? "c-trip" : r.type==="sick" ? "c-sick"
+              : r.type==="official" ? "c-official" : "c-unpaid",
+            group: "leave" };
+          if (a?.status==="present") return { label:"출근", cls:"c-present", group:"present" };
+          if (a?.status==="late") return { label:"지각", cls:"c-late", group:"late" };
+          return { label:"미체크", cls:"c-none", group:"none" };
+        };
+        const counts = { present:0, late:0, leave:0, none:0 } as Record<string,number>;
+        employees.forEach(e=>{ counts[statusOf(e).group]++; });
+        return <>
+          <div className="today-summary">
+            <span className="chip c-present">출근 {counts.present}</span>
+            <span className="chip c-late">지각 {counts.late}</span>
+            <span className="chip c-annual">휴가·출장 {counts.leave}</span>
+            <span className="chip c-none">미체크 {counts.none}</span>
+          </div>
+          <div className="today-grid">
+            {employees.map(e=>{
+              const s = statusOf(e);
+              const slots = duty.filter(d=>d.employee_id===e.id&&d.work_date===date).map(d=>d.slot);
+              return <div key={e.id} className={`today-person${e.id===me.id?" is-me":""}`}>
+                <div className="today-who">
+                  <b>{e.name}</b>
+                  <span className="today-pos">{e.position}</span>
+                  {slots.includes("morning") && <span className="duty-badge">오전당직</span>}
+                  {slots.includes("afternoon") && <span className="duty-badge">오후당직</span>}
+                </div>
+                <span className={`chip ${s.cls}`}>{s.label}</span>
+              </div>;})}
+          </div>
+        </>;
+      })()}
     </div>}
 
     {tab === "requests" && <div>

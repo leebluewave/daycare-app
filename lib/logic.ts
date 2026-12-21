@@ -86,6 +86,16 @@ export function calcTrip(position: string, t: Record<string,any>, rates: Record<
   return { transport, daily, meal, lodging, total: transport+daily+meal+lodging };
 }
 export const won = (n:number) => `${Number(n||0).toLocaleString()}원`;
+// 직원 정렬: 원장 먼저, 나머지는 입사(근무시작)순. 입사일 없으면 뒤로, 동률이면 이름순.
+export function sortEmployees(list: Employee[]): Employee[] {
+  return [...list].sort((a,b)=>{
+    const da = a.position==="원장"?0:1, db = b.position==="원장"?0:1;
+    if (da!==db) return da-db;
+    const sa = a.work_start_date||"9999-12-31", sb = b.work_start_date||"9999-12-31";
+    if (sa!==sb) return sa<sb?-1:1;
+    return a.name.localeCompare(b.name,"ko");
+  });
+}
 
 export const DEFAULT_CLASS_SIZES: Record<string, number> = { "봄": 10, "여름": 11, "가을": 8, "겨울": 21 };
 export function classSize(settings: any, c: string) {

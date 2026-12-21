@@ -1,5 +1,5 @@
 "use client";
-import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass} from "@/lib/logic";
+import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, sortEmployees} from "@/lib/logic";
 
 export function Stamp({ emp, small}: { emp?: Employee | null; small?: boolean}) {
 if (!emp) return null;
@@ -131,7 +131,7 @@ return <div className="form-page">
 <table className="sheet" style={{ fontSize: 10}}><thead>
 <tr><th>직급</th><th>성명</th>{days.map(d => <th key={d} style={{ color: [0, 6].includes(new Date(d + "T00:00:00").getDay())? "#c0392b": "#000"}}>
 {Number(d.slice(8))}<br />{weekday(d)}</th>)}</tr></thead>
-<tbody>{employees.map((e: Employee) => <tr key={e.id}><td>{e.position}</td><td>{e.name}</td>
+<tbody>{sortEmployees(employees).map((e: Employee) => <tr key={e.id}><td>{e.position}</td><td>{e.name}</td>
 {days.map(d => <td key={d}>{mark(e.id, d)}</td>)}</tr>)}</tbody>
 </table>
 <p className="muted">○ 출근 · △ 지각 · - 연차 · 오전/오후반차 · 무급 · 경조 · 병가 · 공가 · 산전산후 · 동그라미 안 출: 출장</p>
@@ -185,8 +185,8 @@ const days = opDays(weekStart);
 const day = (d: string) => data.days?.[d] || {};
 const classes: string[] = settings.class_names?.length? settings.class_names: ["봄", "여름", "가을", "겨울"];
 const subCols = ["계",...classes];
-const dutyOf = (d: string, slot: string) => duty.filter((x: any) => x.work_date === d && x.slot === slot)
-.map((x: any) => employees.find((e: Employee) => e.id === x.employee_id)).filter(Boolean);
+const dutyOf = (d: string, slot: string) => sortEmployees(duty.filter((x: any) => x.work_date === d && x.slot === slot)
+.map((x: any) => employees.find((e: Employee) => e.id === x.employee_id)).filter(Boolean));
 const classVal = (d: string, sub: string, k: "present" | "absent" | "attend") => {
 if (sub!== "계") return effectiveClass(day(d), sub, settings, d)[k];
 const vals = classes.map(c => effectiveClass(day(d), c, settings, d)[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
@@ -251,8 +251,8 @@ return <div className="form-page op-week">
 export function OperationLogDay({ date, data, settings, duty, employees}: any) {
 const day = data.days?.[date] || {};
 const classes: string[] = settings.class_names?.length? settings.class_names: ["봄", "여름", "가을", "겨울"];
-const dutyOf = (slot: string) => duty.filter((x: any) => x.work_date === date && x.slot === slot)
-.map((x: any) => employees.find((e: Employee) => e.id === x.employee_id)).filter(Boolean);
+const dutyOf = (slot: string) => sortEmployees(duty.filter((x: any) => x.work_date === date && x.slot === slot)
+.map((x: any) => employees.find((e: Employee) => e.id === x.employee_id)).filter(Boolean));
 const sum = (k: "present" | "absent" | "attend") => {
 const vals = classes.map(c => effectiveClass(day, c, settings, date)[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
 return vals.length? vals.reduce((s: number, v: any) => s + (Number(v) || 0), 0): "";

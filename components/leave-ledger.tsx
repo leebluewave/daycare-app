@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEDUCT, Employee, LeaveRequest, TYPE_LABEL, eachDate, statutoryLeave, todayStr } from "@/lib/logic";
+import { DEDUCT, Employee, LeaveRequest, TYPE_LABEL, eachDate, sortEmployees, statutoryLeave, todayStr } from "@/lib/logic";
 
 export interface LeavePeriod {
   id?: string; employee_id: string; period_start: string; period_end: string;
@@ -15,7 +15,7 @@ const short = (d:string)=>d.slice(2).replaceAll("-",".");
 
 export function ledgerRows(employees: Employee[], periods: LeavePeriod[], requests: LeaveRequest[]) {
   const rows: any[] = [];
-  for (const emp of employees) {
+  for (const emp of sortEmployees(employees)) {
     const mine = periods.filter(p=>p.employee_id===emp.id)
       .sort((a,b)=>a.period_start.localeCompare(b.period_start));
     const list: LeavePeriod[] = mine.length ? mine : [{
