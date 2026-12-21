@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, operationManager, remainingLeave, sortEmployees } from "@/lib/logic";
 
@@ -12,6 +12,9 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   const [bulk, setBulk] = useState("");
   const [msg, setMsg] = useState("");
   const [invite, setInvite] = useState("");
+  const [inviteFor, setInviteFor] = useState("");
+  const [issuing, setIssuing] = useState("");
+  const inviteRef = useRef<HTMLDivElement>(null);
   const [set, setSet] = useState<Settings>(settings);
 
   async function saveEmployee() {
@@ -44,12 +47,22 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
     if (!error) { setBulk(""); reload(); }
   }
   async function issue(emp: Employee) {
-    const { data, error } = await supabase.rpc("issue_invite_code", { p_employee_id: emp.id });
-    if (error) { setMsg(error.message); return; }
-    setInvite(`[${settings.center_name}] ${emp.name} ${emp.position} 선생님, 근태 앱 초대예요.\n`
-      + (settings.app_link ? `앱 링크: ${settings.app_link}\n` : "")
-      + `링크를 열고 가입한 뒤 초대 코드 ${data} 를 입력해주세요. 코드는 한 번만 쓸 수 있어요.`);
-    reload();
+    setIssuing(emp.id); setMsg(""); setInvite(""); setInviteFor(emp.id);
+    try {
+      const { data, error } = await supabase.rpc("issue_invite_code", { p_employee_id: emp.id });
+      if (error) { setMsg(`초대 코드 발급 실패: ${error.message}`); return; }
+      if (!data) { setMsg("초대 코드 발급 실패: 코드가 비어 있어요. 다시 눌러주세요"); return; }
+      setInvite(`[${settings.center_name}] ${emp.name} ${emp.position} 선생님, 근태 앱 초대예요.\n`
+        + (settings.app_link ? `앱 링크: ${settings.app_link}\n` : "")
+        + `링크를 열고 가입한 뒤 초대 코드 ${data} 를 입력해주세요. 코드는 한 번만 쓸 수 있어요.`);
+      setMsg(`${emp.name} 선생님 초대 코드를 발급했어요. 아래 초대 문구를 복사해서 보내세요`);
+      reload();
+    } catch (e:any) {
+      setMsg(`초대 코드 발급 실패: ${e?.message || "알 수 없는 오류"}`);
+    } finally {
+      setIssuing("");
+      setTimeout(()=>inviteRef.current?.scrollIntoView({behavior:"smooth",block:"center"}), 50);
+    }
   }
   async function saveSettings() {
     const payload: any = {
@@ -100,19 +113,20 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
     </div>
 
     <div className="card"><h3>직원 목록 ({employees.length}명)</h3>
+      {msg && <p style={{background:"#fff3d6",border:"1px solid #e0bf87",borderRadius:8,padding:"8px 10px"}}>{msg}</p>}
+      {invite && <div ref={inviteRef} style={{background:"#fdf6ea",border:"1px solid #e0bf87",borderRadius:8,padding:10,marginBottom:10}}><label>초대 문구 (복사해서 보내세요)</label>
+        <textarea rows={4} readOnly value={invite} />
+        <button className="primary" onClick={async()=>{ try{ await navigator.clipboard.writeText(invite); setMsg("초대 문구를 복사했어요"); }catch{ setMsg("복사가 안 되면 문구를 길게 눌러 직접 복사해주세요"); } }}>복사</button></div>}
       {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
         <span><b>{e.name}</b> <span className="muted">{e.position}</span> · 남은 연차 {remainingLeave(e, requests)}일
           {e.auth_user_id ? " · 가입 완료" : " · 미가입"}</span>
         <span className="row">
           <button onClick={()=>setForm({...e, work_start_date:e.work_start_date||""})}>수정</button>
-          <button onClick={()=>issue(e)}>초대 코드 발급</button>
+          <button disabled={issuing===e.id} onClick={()=>issue(e)}>{issuing===e.id ? "발급 중…" : "초대 코드 발급"}</button>
           <button onClick={async()=>{ if(confirm(`${e.name} ${e.position} 직원을 지울까요? 기록도 함께 지워져요`)) {
             const {error}=await supabase.from("employees").delete().eq("id",e.id);
             setMsg(error?error.message:"지웠어요"); reload(); }}}>삭제</button>
         </span></div>)}
-      {invite && <div><label>초대 문구 (복사해서 보내세요)</label>
-        <textarea rows={4} readOnly value={invite} />
-        <button onClick={()=>navigator.clipboard.writeText(invite)}>복사</button></div>}
     </div>
 
     <div className="card"><h3>어린이집 설정</h3>
