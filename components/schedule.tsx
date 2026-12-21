@@ -177,7 +177,12 @@ export default function Schedule({ canEdit, setPrint }: any) {
     if (error) { setData(seedData(m));
       setMsg("저장 표가 아직 없어요. Supabase SQL Editor에서 migration.sql을 다시 실행하면 수정·저장이 돼요. 지금은 초기 자료를 보여줍니다.");
       return; }
-    setData(row?.data ? { ...seedData(m), ...row.data } : seedData(m));
+    // 저장된 달 자료가 있어도 12월 초기 자료(이름·비고)는 빈 칸에 채워 인쇄에 나오게 병합
+    const seed = seedData(m);
+    setData(row?.data ? { ...seed, ...row.data,
+      cells: { ...seed.cells, ...(row.data.cells || {}) },
+      notes: { ...seed.notes, ...(row.data.notes || {}) },
+      holidays: { ...seed.holidays, ...(row.data.holidays || {}) } } : seed);
     setMsg("");
   }
   useEffect(() => { load(month); /* eslint-disable-next-line */ }, [month]);
