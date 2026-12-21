@@ -7,3 +7,4 @@ node_modules/
 # 개인정보 포함 직원 등록 SQL은 GitHub에 올리지 않음
 supabase/seed_employees.sql
 supabase/seed_leave.sql
+supabase/seed_all.sql

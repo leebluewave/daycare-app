@@ -142,9 +142,17 @@ create policy employees_delete on public.employees for delete to authenticated
   using (public.has_perm('staff'));
 
 -- 본인이 자기 도장만 바꿀 수 있게: 관리자 아니면 다른 칸 변경 차단
+-- 단, SQL Editor(postgres 역할)와 service_role 서버 작업은 통과시킨다.
+-- (security definer라 current_user는 항상 함수 소유자이므로 session_user와
+--  JWT 역할로 구분한다. 일반 로그인 사용자는 session_user=authenticator,
+--  JWT 역할=authenticated라 아래 조건에 걸리지 않는다.)
 create or replace function public.guard_employee_self_update() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  if session_user in ('postgres', 'supabase_admin', 'service_role')
+     or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role' then
+    return new;
+  end if;
   if not public.has_perm('staff') then
     if new.name is distinct from old.name or new.position is distinct from old.position
       or new.work_start_date is distinct from old.work_start_date
