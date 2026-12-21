@@ -7,6 +7,7 @@ import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
 import Operation from "@/components/operation";
 import Schedule from "@/components/schedule";
+import LeaveLedger from "@/components/leave-ledger";
 
 const LEAVE_TYPES = ["annual","am_half","pm_half","hourly","unpaid","family_event","sick","official","maternity","trip"];
 
@@ -235,6 +236,9 @@ export default function Home() {
       : <div className="card">관리자 권한이 없어요</div>)}
 
     {tab === "schedule" && <Schedule canEdit={!!perm.staff} setPrint={setPrintNode} />}
+    {tab === "ledger" && (perm.staff || perm.worklog
+      ? <LeaveLedger employees={employees} requests={requests} settings={settings} canEdit={!!perm.staff} setPrint={setPrintNode} reload={load} />
+      : <div className="card">연차 관리대장 조회 권한이 없어요</div>)}
 
     {tab === "mine" && <Mine me={me} priv={priv} reload={load} setMsg={setMsg} />}
 
@@ -246,6 +250,7 @@ export default function Home() {
       <h3>메뉴</h3>
       <button onClick={()=>{setTab("monthly");setDrawer(false);}}>월별 출근부</button>
       <button onClick={()=>{setTab("schedule");setDrawer(false);}}>교사 근무시간 안내</button>
+      <button onClick={()=>{setTab("ledger");setDrawer(false);}}>연차 관리대장</button>
       <button onClick={()=>{setTab("mine");setDrawer(false);}}>내 정보·도장</button>
       <button onClick={()=>setDrawer(false)}>닫기</button>
     </div></div>}

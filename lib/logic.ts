@@ -105,3 +105,26 @@ export function effectiveClass(day: any, c: string, settings: any, dateStr: stri
     : present === "" ? "" : Number(present) - (absent === "" ? 0 : Number(absent));
   return { present, absent, attend };
 }
+
+// 근로기준법 연차 자동 계산: 1년 미만 월 1일(최대 11일),
+// 1년 이상 15일, 3년 이상 2년마다 +1일(최대 25일). 입사일 기준 발생 기간.
+export function statutoryLeave(workStart: string | null, onDate: string) {
+  if (!workStart) return null;
+  const start = new Date(workStart + "T00:00:00");
+  const on = new Date((onDate || todayStr()) + "T00:00:00");
+  if (on < start) return { period_start: workStart, period_end: addDays(fmtDate(new Date(start.getFullYear()+1, start.getMonth(), start.getDate())), -1), generated: 11, years: 0 };
+  let years = on.getFullYear() - start.getFullYear();
+  const anniv = new Date(start.getFullYear()+years, start.getMonth(), start.getDate());
+  if (on < anniv) years--;
+  if (years < 1) {
+    let months = (on.getFullYear()-start.getFullYear())*12 + (on.getMonth()-start.getMonth());
+    if (on.getDate() < start.getDate()) months--;
+    return { period_start: workStart,
+      period_end: addDays(fmtDate(new Date(start.getFullYear()+1, start.getMonth(), start.getDate())), -1),
+      generated: Math.min(11, Math.max(0, months)), years: 0 };
+  }
+  const pStart = new Date(start.getFullYear()+years, start.getMonth(), start.getDate());
+  const pEnd = addDays(fmtDate(new Date(start.getFullYear()+years+1, start.getMonth(), start.getDate())), -1);
+  const generated = Math.min(25, 15 + Math.floor(Math.max(0, years-1)/2));
+  return { period_start: fmtDate(pStart), period_end: pEnd, generated, years };
+}

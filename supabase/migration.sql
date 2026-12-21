@@ -291,3 +291,26 @@ create policy schedule_select on public.schedule_months for select to authentica
 drop policy if exists schedule_write on public.schedule_months;
 create policy schedule_write on public.schedule_months for all to authenticated
   using (public.has_perm('staff')) with check (public.has_perm('staff'));
+
+-- 연차 휴가 관리대장: 직원별 연차 발생 기간 행
+create table if not exists public.leave_periods (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  period_start date not null,
+  period_end date not null,
+  generated numeric not null default 0 check (generated >= 0),
+  used_before numeric not null default 0 check (used_before >= 0),
+  history jsonb not null default '[]'::jsonb,
+  manual_override boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (employee_id, period_start),
+  check (period_end >= period_start)
+);
+alter table public.leave_periods enable row level security;
+drop policy if exists leave_periods_select on public.leave_periods;
+create policy leave_periods_select on public.leave_periods for select to authenticated
+  using (employee_id = public.my_employee_id() or public.has_perm('staff')
+    or public.has_perm('worklog') or public.is_final_approver());
+drop policy if exists leave_periods_write on public.leave_periods;
+create policy leave_periods_write on public.leave_periods for all to authenticated
+  using (public.has_perm('staff')) with check (public.has_perm('staff'));
