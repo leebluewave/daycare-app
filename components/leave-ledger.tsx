@@ -98,23 +98,59 @@ const remainClass = (n:number)=> n<0 ? "remain-neg" : n<=3 ? "remain-low" : "rem
 
 export function LeaveLedgerPrint({ employees, periods, requests, settings }: any) {
   const rows = ledgerRows(employees, periods, requests);
+  // 기존 대장 틀처럼 사용 내역을 날짜마다 한 칸씩 나눈다.
+  // 내역이 적은 달에도 빈 칸 격자가 유지되도록 최소 25칸을 둔다.
+  const histCols = Math.max(25, ...rows.map((r:any)=>r.hist.length));
+  const histWidth = 69.2 / histCols;
   return <div className="form-page ledger-print">
-    <h2 className="form-title" style={{textAlign:"center"}}>{settings?.center_name || "충남경찰청어린이집"} 연차 휴가 관리대장</h2>
-    <table className="sheet ledger-table">
-      <thead><tr>
-        <th>성명</th><th>입사일</th><th>근속</th><th>연차 발생 기간</th>
-        <th>총 연차</th><th>사용</th><th>잔여</th><th>사용 내역</th>
-      </tr></thead>
+    <h2 className="form-title ledger-print-title">{settings?.center_name || "충남경찰청어린이집"} 연차 휴가 관리대장</h2>
+    <table className="sheet ledger-table ledger-grid-table">
+      <colgroup>
+        <col style={{width:"4.2%"}} /><col style={{width:"5.2%"}} />
+        <col style={{width:"2.4%"}} /><col style={{width:"5.2%"}} />
+        <col style={{width:"5.2%"}} /><col style={{width:"2.8%"}} />
+        <col style={{width:"2.8%"}} /><col style={{width:"3%"}} />
+        {Array.from({length:histCols},(_,j)=><col key={j} style={{width:`${histWidth}%`}} />)}
+      </colgroup>
+      <thead>
+        <tr>
+          <th rowSpan={2}>성명</th><th rowSpan={2}>입사일</th>
+          <th rowSpan={2}>근속<br/>연수</th>
+          <th colSpan={2}>연차 발생 기간</th>
+          <th rowSpan={2}>총<br/>연차</th><th rowSpan={2}>사용</th>
+          <th rowSpan={2} className="ledger-remain-head">잔여</th>
+          <th colSpan={histCols}>사용 내역</th>
+        </tr>
+        <tr>
+          <th>시작</th><th className="ledger-end-head">종료</th>
+          {Array.from({length:histCols},(_,j)=><th key={j} className="ledger-hist-no">{j+1}</th>)}
+        </tr>
+      </thead>
       <tbody>{rows.map((r,i)=><tr key={i}>
-        <td>{r.emp.name}</td><td>{r.emp.work_start_date||""}</td><td>{r.years}</td>
-        <td>{r.period_start} ~ <span className="ledger-end">{r.period_end}</span></td>
-        <td>{r.generated}{r.carryIn<0 && <div className="ledger-carry-print">이월 {r.carryIn}</div>}</td><td>{r.used}</td>
+        <td className="ledger-name-cell">{r.emp.name}</td>
+        <td>{r.emp.work_start_date||""}</td><td>{r.years}</td>
+        <td>{r.period_start}</td>
+        <td className="ledger-end-cell">{r.period_end}</td>
+        <td>{r.generated}{r.carryIn<0 && <div className="ledger-carry-print">이월 {r.carryIn}</div>}</td>
+        <td>{r.used}</td>
         <td className={remainClass(r.remain)}><b>{r.remain}</b></td>
-        <td className="l ledger-hist">{r.hist.map((h:any,j:number)=>
-          <span key={j} className="ledger-chip">{HIST_LABEL[h.type]||TYPE_LABEL[h.type]||h.type} {short(h.date)}{h.memo?` (${h.memo})`:""}</span>)}</td>
+        {Array.from({length:histCols},(_,j)=>{
+          const h = r.hist[j];
+          if (!h) return <td key={j} className="ledger-hist-cell" />;
+          const days = h.manual && DEDUCT.has(h.type)
+            && Number(h.days ?? defaultDays(h.type)) !== defaultDays(h.type)
+            ? `${h.days}일` : "";
+          return <td key={j} className="ledger-hist-cell">
+            <span className="ledger-hist-type">
+              {HIST_LABEL[h.type]||TYPE_LABEL[h.type]||h.type}{days && ` ${days}`}
+            </span>
+            <span className="ledger-hist-date">{short(h.date)}</span>
+            {h.memo && <span className="ledger-hist-memo">{h.memo}</span>}
+          </td>;
+        })}
       </tr>)}</tbody>
     </table>
-    <p className="worklog-note">※ 총 연차는 근로기준법 근속연수 기준 자동 계산(관리자 예외 수정 가능). 잔여가 마이너스면 다음 기간 생성 개수에서 그만큼 차감해 이월합니다. 사용 내역은 승인된 신청이 자동 반영됩니다.</p>
+    <p className="worklog-note ledger-print-note">※ 총 연차는 근로기준법 근속연수 기준 자동 계산(관리자 예외 수정 가능). 잔여가 마이너스면 다음 기간 생성 개수에서 그만큼 차감해 이월합니다. 사용 내역은 승인된 신청이 자동 반영됩니다.</p>
   </div>;
 }
 

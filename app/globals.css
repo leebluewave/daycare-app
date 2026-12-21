@@ -192,19 +192,47 @@ td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a; }
 .ledger-hist { min-width: 300px; line-height: 1.9; }
 .ledger-chip { display: inline-block; background: #f3e8d2; border: 1px solid #dcc7a3;
   border-radius: 999px; padding: 0 7px; margin: 1px 2px; font-size: 11px; white-space: nowrap; }
-.ledger-print { padding: 8mm 9mm; page: ledger-landscape; }
-.ledger-print table.ledger-table { min-width: 0; font-size: 9.5px; }
-.ledger-print .ledger-hist { min-width: 0; line-height: 1.6; }
-.ledger-print .ledger-chip { font-size: 8.5px; background: #fff !important; color: #000 !important; border-color: #999; }
+/* 인쇄 대장은 기존 양식 틀: 정보 칸 + 사용 내역 날짜별 칸 격자 */
+.ledger-print { padding: 7mm 8mm; page: ledger-landscape; }
+.ledger-print-title { text-align: center; font-size: 19px; margin: 0 0 7px; }
+.ledger-print table.ledger-grid-table {
+  min-width: 0; width: 100%; flex: 1 1 auto; min-height: 0; table-layout: fixed;
+  font-size: 8px; border: 1.5px solid #333; }
+.ledger-print table.ledger-grid-table th,
+.ledger-print table.ledger-grid-table td {
+  border: 1px solid #666; padding: 1px 0; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; }
+.ledger-print table.ledger-grid-table thead th {
+  background: #e8f0fa !important; color: #000 !important;
+  font-size: 8.5px; padding: 2px 0; }
+.ledger-print table.ledger-grid-table th.ledger-end-head { background: #f6c9c9 !important; }
+.ledger-print table.ledger-grid-table th.ledger-remain-head { background: #d9efdd !important; }
+.ledger-print table.ledger-grid-table th.ledger-hist-no {
+  background: #f4f7fb !important; color: #555 !important;
+  font-size: 6.5px; font-weight: 400; padding: 0; }
+.ledger-print .ledger-name-cell { font-size: 9px; font-weight: 700; white-space: normal; word-break: keep-all; }
+.ledger-print td.ledger-end-cell { background: #f6c9c9 !important; font-weight: 700; }
+.ledger-print td.ledger-hist-cell { font-size: 7px; letter-spacing: -.3px; }
+.ledger-print .ledger-hist-type,
+.ledger-print .ledger-hist-date,
+.ledger-print .ledger-hist-memo { display: block; }
+.ledger-print .ledger-hist-type { font-size: 7px; }
+.ledger-print .ledger-hist-date { font-size: 7px; }
+.ledger-print .ledger-hist-memo {
+  font-size: 6px; color: #555; white-space: normal; word-break: break-all; line-height: 1.15; }
+.ledger-print-note { font-size: 8.5px; margin: 5px 0 0; }
 @media print {
   @page ledger-landscape { size: A4 landscape; margin: 0; }
-  /* 대장 인쇄는 흰 종이 고정: 다크모드/강제 다크에서도 날짜 칩·칸이 까맣게 찍히지 않게 */
+  /* 대장 인쇄는 흰 종이 고정: 다크모드/강제 다크에서도 칸이 까맣게 찍히지 않게 */
+  .form-page.ledger-print { height: 100vh; max-height: 100vh; overflow: hidden;
+    padding: 7mm 8mm; page-break-inside: avoid; break-inside: avoid; }
   .ledger-print, .ledger-print table.ledger-table, .ledger-print table.ledger-table td {
     background: #fff !important; color: #000 !important; }
   .ledger-print table.ledger-table th { background: #e8f0fa !important; color: #000 !important; }
-  .ledger-print .ledger-chip { background: #fff !important; color: #000 !important;
-    border: 1px solid #999 !important; box-shadow: none !important; }
-  .ledger-print .ledger-end { background: #f6c9c9 !important; color: #000 !important; }
+  .ledger-print table.ledger-table th.ledger-end-head,
+  .ledger-print td.ledger-end-cell { background: #f6c9c9 !important; color: #000 !important; }
+  .ledger-print table.ledger-table th.ledger-remain-head { background: #d9efdd !important; color: #000 !important; }
+  .ledger-print table.ledger-table th.ledger-hist-no { background: #f4f7fb !important; color: #555 !important; }
   .ledger-print td.remain-ok { background: #d9efdd !important; color: #000 !important; }
   .ledger-print td.remain-low { background: #fdeec9 !important; color: #000 !important; }
   .ledger-print td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a !important; }
