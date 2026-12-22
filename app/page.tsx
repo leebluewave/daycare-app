@@ -171,6 +171,10 @@ export default function Home() {
   // 최종 결재는 원장 본인 또는 지정 관리자(Lee)가 급할 때 대리로 가능. 도장은 원장 도장.
   const canDecideFinal = isFinalApprover || canProxy;
   const canSeeApprovals = canProxy || isFinalApprover || !!perm.approvals;
+  // 연차대장: 직원·설정 관리/근무상황부 권한(또는 지정 관리자)은 전 직원 대장을 보고,
+  // '내 연차대장 보기' 권한만 있는 직원은 본인 것만 본다.
+  const canSeeAllLedger = !!(perm.staff || perm.worklog || canProxy);
+  const canSeeLedger = canSeeAllLedger || !!perm.ledger;
   const documentPending = documentApprovals.filter(d => d.status === "pending");
   // 초과근무 흐름: 작성 → 검토(Lee 도장) → 확인(원장 도장). 검토 끝난 것만 확인 대기다.
   const overtimePending = overtimeRows.flatMap((row: any) =>
@@ -499,8 +503,11 @@ export default function Home() {
       setPrint={setPrintNode} />}
 
     {tab === "schedule" && <Schedule canEdit={!!perm.staff} setPrint={setPrintNode} />}
-    {tab === "ledger" && (perm.staff || perm.worklog
+    {tab === "ledger" && (canSeeAllLedger
       ? <LeaveLedger employees={employees} requests={requests} settings={settings} canEdit={canProxy} setPrint={setPrintNode} reload={load} />
+      : perm.ledger
+      ? <LeaveLedger employees={[me]} requests={requests.filter(r=>r.employee_id===me.id)}
+          settings={settings} canEdit={false} selfOnly setPrint={setPrintNode} reload={load} />
       : <div className="card">연차 관리대장 조회 권한이 없어요</div>)}
 
     {tab === "mine" && <Mine me={me} priv={priv} reload={load} setMsg={setMsg} />}
@@ -514,7 +521,9 @@ export default function Home() {
       <h3>메뉴</h3>
       <button onClick={()=>{setTab("monthly");setDrawer(false);}}>월별 출근부</button>
       <button onClick={()=>{setTab("schedule");setDrawer(false);}}>교사 근무시간 안내</button>
-      <button onClick={()=>{setTab("ledger");setDrawer(false);}}>연차 관리대장</button>
+      {canSeeLedger &&
+        <button onClick={()=>{setTab("ledger");setDrawer(false);}}>
+          {canSeeAllLedger ? "연차 관리대장" : "내 연차대장"}</button>}
       <button onClick={()=>{setTab("mine");setDrawer(false);}}>내 정보·도장</button>
       {canSeeApprovals &&
         <button onClick={()=>{setTab("approvals");setDrawer(false);}}>

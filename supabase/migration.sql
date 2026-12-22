@@ -26,7 +26,7 @@ create table if not exists public.employees (
   work_start_date date,
   leave_generated numeric not null default 0 check (leave_generated >= 0),
   leave_used_before numeric not null default 0 check (leave_used_before >= 0),
-  permissions jsonb not null default '{"approve":false,"approvals":false,"attendance":false,"operation":false,"worklog":false,"staff":false}'::jsonb,
+  permissions jsonb not null default '{"approve":false,"approvals":false,"attendance":false,"operation":false,"worklog":false,"ledger":false,"staff":false}'::jsonb,
   stamp_image text,
   active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -308,7 +308,7 @@ begin
   end if;
   insert into public.employees (auth_user_id, name, position, permissions)
   values (auth.uid(), p_name, p_position,
-    '{"approve":true,"approvals":true,"attendance":true,"operation":true,"worklog":true,"staff":true}'::jsonb)
+    '{"approve":true,"approvals":true,"attendance":true,"operation":true,"worklog":true,"ledger":true,"staff":true}'::jsonb)
   returning id into v_id;
   insert into public.employee_private (employee_id) values (v_id) on conflict do nothing;
   return v_id;
@@ -397,6 +397,8 @@ create table if not exists public.leave_periods (
   check (period_end >= period_start)
 );
 alter table public.leave_periods enable row level security;
+-- '내 연차대장 보기'(ledger) 권한은 본인 행만 읽는 아래 본인 조건으로 충분하다.
+-- ledger 권한을 정책에 넣으면 전 직원 대장이 열리므로 일부러 넣지 않는다.
 drop policy if exists leave_periods_select on public.leave_periods;
 create policy leave_periods_select on public.leave_periods for select to authenticated
   using (employee_id = public.my_employee_id() or public.has_perm('staff')

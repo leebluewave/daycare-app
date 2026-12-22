@@ -154,18 +154,22 @@ export function LeaveLedgerPrint({ employees, periods, requests, settings }: any
   </div>;
 }
 
-export default function LeaveLedger({ employees, requests, settings, canEdit, setPrint, reload }: any) {
+export default function LeaveLedger({ employees, requests, settings, canEdit, selfOnly, setPrint, reload }: any) {
   const [periods, setPeriods] = useState<LeavePeriod[]>([]);
   const [msg, setMsg] = useState("");
   const [edit, setEdit] = useState<any>(null);
   const [manualFor, setManualFor] = useState<string|null>(null); // emp.id+period_start
   const [manual, setManual] = useState<any>({ type:"annual", date:todayStr(), days:1, memo:"" });
   const [busy, setBusy] = useState(false);
+  const selfId = selfOnly ? employees[0]?.id : null;
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from("leave_periods").select("*").order("period_start");
+    // 본인 전용 화면은 조회부터 본인 행만 가져온다 (서버 정책도 본인 행만 허용).
+    let q = supabase.from("leave_periods").select("*").order("period_start");
+    if (selfId) q = q.eq("employee_id", selfId);
+    const { data, error } = await q;
     if (error) { setMsg("대장 초기 자료가 아직 없어요. Supabase SQL Editor에서 seed_leave.sql을 실행해주세요. (자동 계산으로 표시 중)"); setPeriods([]); }
     else setPeriods((data||[]) as LeavePeriod[]);
-  }, []);
+  }, [selfId]);
   useEffect(()=>{ load(); },[load]);
   const rows = useMemo(()=>ledgerRows(employees, periods, requests),[employees,periods,requests]);
 
@@ -237,7 +241,8 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
     if (await persistHistory(r, history, -days)) setMsg("수동 내역을 지웠어요");
   }
 
-  const [openId, setOpenId] = useState<string|null>(null);
+  // 본인 것만 보는 화면이면 자기 내역을 바로 펼쳐서 보여준다.
+  const [openId, setOpenId] = useState<string|null>(selfOnly ? (employees[0]?.id ?? null) : null);
   // 직원별로 묶고, 오늘 포함 기간(없으면 가장 최근 기간)을 대표로 보여준다
   const groups = useMemo(()=>{
     const today = todayStr(); const map = new Map<string, any[]>();
@@ -299,11 +304,14 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
 
   return <div className="card">
     <div className="row" style={{justifyContent:"space-between"}}>
-      <h3>연차 휴가 관리대장</h3>
+      <h3>{selfOnly ? "내 연차대장" : "연차 휴가 관리대장"}</h3>
       <button onClick={()=>setPrint(<LeaveLedgerPrint employees={employees} periods={periods}
         requests={requests} settings={settings} />)}>A4 가로 인쇄·PDF</button>
     </div>
-    <p className="muted">이름을 누르면 잔여 개수와 언제 썼는지, 다음 기간에 몇 개 생성되는지 펼쳐져요. 총 연차·기간은 입사일 기준 근로기준법으로 자동 계산돼요.
+    <p className="muted">{selfOnly
+      ? "내 연차 잔여 개수와 언제 썼는지, 다음 기간에 몇 개 생성되는지 볼 수 있어요. 다른 직원 연차는 보이지 않아요."
+      : "이름을 누르면 잔여 개수와 언제 썼는지, 다음 기간에 몇 개 생성되는지 펼쳐져요."}
+      {" "}총 연차·기간은 입사일 기준 근로기준법으로 자동 계산돼요.
       인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
     {msg && <p className="err">{msg}</p>}
     <div className="ledger-list">{groups.map(({emp, cur:r, others})=>{
