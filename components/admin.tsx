@@ -16,7 +16,10 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   const [inviteFor, setInviteFor] = useState("");
   const [issuing, setIssuing] = useState("");
   const [bulkPermBusy, setBulkPermBusy] = useState("");
+  const [stampBusy, setStampBusy] = useState(false);
+  const [stampMsg, setStampMsg] = useState("");
   const inviteRef = useRef<HTMLDivElement>(null);
+  const employeeFormRef = useRef<HTMLDivElement>(null);
   const [set, setSet] = useState<Settings>(settings);
 
   async function saveEmployee() {
@@ -30,7 +33,65 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       : await supabase.from("employees").insert(payload);
     setMsg(error ? error.message : "저장했어요");
     if (!error) { setForm({ name:"", position:"보육교사", work_start_date:"", leave_generated:0,
-      leave_used_before:0, permissions:{...blankPerms} }); reload(); }
+      leave_used_before:0, permissions:{...blankPerms} }); setStampMsg(""); reload(); }
+  }
+  function editEmployee(e: Employee) {
+    setForm({ ...e, work_start_date: e.work_start_date || "",
+      permissions: { ...blankPerms, ...e.permissions } });
+    setStampMsg("");
+    setTimeout(() => employeeFormRef.current?.scrollIntoView({ behavior:"smooth", block:"start" }), 50);
+  }
+  // 관리자가 다른 직원(원장 등) 도장 이미지도 올릴 수 있게 한다.
+  // 수정 중인 직원은 파일을 고르는 즉시 저장되고, 새 직원은 등록할 때 함께 저장된다.
+  async function uploadStamp(file: File) {
+    if (stampBusy) return;
+    setStampBusy(true); setStampMsg("");
+    try {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = new Image(); img.src = url;
+        await img.decode();
+        const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
+        const ctx = canvas.getContext("2d")!;
+        const scale = Math.min(256 / img.naturalWidth, 256 / img.naturalHeight);
+        const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+        ctx.drawImage(img, (256 - w) / 2, (256 - h) / 2, w, h);
+        const stampImage = canvas.toDataURL("image/png");
+        if (form.id) {
+          const { error } = await supabase.from("employees")
+            .update({ stamp_image: stampImage }).eq("id", form.id);
+          if (error) { setStampMsg(`도장을 올리지 못했어요: ${error.message}`); return; }
+          setForm({ ...form, stamp_image: stampImage });
+          setStampMsg(`${form.name || "직원"} 선생님 도장 이미지를 올렸어요`);
+          reload();
+        } else {
+          setForm({ ...form, stamp_image: stampImage });
+          setStampMsg("도장 이미지를 골랐어요. 직원 등록을 누르면 함께 저장돼요");
+        }
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch {
+      setStampMsg("이미지 파일을 읽지 못했어요. 다른 사진으로 다시 골라주세요");
+    } finally {
+      setStampBusy(false);
+    }
+  }
+  async function clearStamp() {
+    if (stampBusy) return;
+    if (!form.id) {
+      setForm({ ...form, stamp_image: null });
+      setStampMsg("고른 도장 이미지를 지웠어요. 이름으로 자동 생성돼요");
+      return;
+    }
+    setStampBusy(true); setStampMsg("");
+    const { error } = await supabase.from("employees")
+      .update({ stamp_image: null }).eq("id", form.id);
+    setStampBusy(false);
+    if (error) { setStampMsg(`자동 도장으로 되돌리지 못했어요: ${error.message}`); return; }
+    setForm({ ...form, stamp_image: null });
+    setStampMsg(`${form.name || "직원"} 선생님 도장을 이름 자동 생성으로 되돌렸어요`);
+    reload();
   }
   // 권한 일괄 설정: 권한 하나를 전체 직원에게 한 번에 켜거나 끈다.
   // '직원·설정 관리'를 끌 때는 본인 것만 남긴다 — 본인까지 끄면 관리자 화면에
@@ -132,7 +193,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   }
   return <div>
     {msg && <div className="card">{msg}</div>}
-    <div className="card"><h3>직원 등록·수정</h3>
+    <div className="card" ref={employeeFormRef}><h3>직원 등록·수정{form.id && form.name ? ` — ${form.name} ${form.position}` : ""}</h3>
       <div className="grid2">
         <div><label>이름</label><input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></div>
         <div><label>직급</label><select value={form.position} onChange={e=>setForm({...form,position:e.target.value})}>
@@ -144,6 +205,23 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         <div><label>그전 연차 사용일수</label><input type="number" step="0.5" value={form.leave_used_before}
           onChange={e=>setForm({...form,leave_used_before:e.target.value})} /></div>
       </div>
+      <label>도장 이미지 올리기 (안 올리면 이름으로 자동 생성)</label>
+      <div className="row" style={{alignItems:"center"}}>
+        {form.stamp_image
+          ? <img src={form.stamp_image} alt={`${form.name || "직원"} 도장 미리보기`}
+              style={{width:64,height:64,objectFit:"contain",background:"#fff",border:"1px solid #e5d5b8",borderRadius:8,padding:4}} />
+          : <span className="muted">지금은 이름 자동 도장이에요</span>}
+        <input type="file" accept="image/*" disabled={stampBusy}
+          style={{flex:1,minWidth:180}}
+          onChange={e=>{ const f=e.target.files?.[0]; e.target.value=""; if (f) uploadStamp(f); }} />
+        {form.stamp_image && <button type="button" disabled={stampBusy} onClick={clearStamp}>
+          자동 도장으로 되돌리기</button>}
+      </div>
+      <p className="muted">{form.id
+        ? "원장님 등 다른 직원 도장도 여기서 올릴 수 있어요. 파일을 고르면 바로 저장돼요."
+        : "새 직원 도장은 파일을 고른 뒤 직원 등록을 누르면 함께 저장돼요."}</p>
+      {stampBusy && <p className="muted">도장 이미지를 올리는 중이에요…</p>}
+      {stampMsg && <p style={{background:"#fff3d6",border:"1px solid #e0bf87",borderRadius:8,padding:"8px 10px"}}>{stampMsg}</p>}
       <label>권한</label><div className="row">
         {PERMS.map(([k,label])=><label key={k} style={{display:"flex",gap:6,alignItems:"center"}}>
           <input type="checkbox" style={{width:"auto"}} checked={!!form.permissions[k]}
@@ -196,9 +274,9 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         {inviteCode && <p className="muted" style={{marginTop:6}}>초대 코드: <b>{inviteCode}</b></p>}</div>}
       {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
         <span><b>{e.name}</b> <span className="muted">{e.position}</span> · 남은 연차 {remainingLeave(e, requests)}일
-          {e.auth_user_id ? " · 가입 완료" : " · 미가입"}</span>
+          {e.auth_user_id ? " · 가입 완료" : " · 미가입"} · {e.stamp_image ? "도장 이미지 있음" : "자동 도장"}</span>
         <span className="row">
-          <button onClick={()=>setForm({...e, work_start_date:e.work_start_date||""})}>수정</button>
+          <button onClick={()=>editEmployee(e)}>수정</button>
           <button disabled={issuing===e.id} onClick={()=>issue(e)}>{issuing===e.id ? "발급 중…" : "초대 코드 발급"}</button>
           <button onClick={async()=>{ if(confirm(`${e.name} ${e.position} 직원을 지울까요? 기록도 함께 지워져요`)) {
             const {error}=await supabase.from("employees").delete().eq("id",e.id);
