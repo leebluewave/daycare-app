@@ -150,6 +150,7 @@ function FooterBox({ data, editable, onEdit }: any) {
     <div className="sched-logo">
       <img src="/logo.png" alt="경찰 문장" />
       <span><small>중부권생태공동체 위탁 운영</small><br /><b>충남경찰청 어린이집</b></span>
+      <img src="/sprout-logo.png" alt="벼싹 로고" className="sched-logo-sprout" />
     </div>
   </div>;
 }
