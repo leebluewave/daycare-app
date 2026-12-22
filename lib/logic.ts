@@ -67,6 +67,12 @@ export interface LeaveRequest {
   start_time: string; end_time: string; days: number; reason: string; handover: string;
   trip: Record<string, any>; status: string; decided_by: string | null; created_at: string;
 }
+// 출장 증빙서류 첨부 (Supabase Storage 비공개 버킷 trip-evidence + 메타데이터 표)
+export interface RequestAttachment {
+  id: string; request_id: string; employee_id: string; uploaded_by: string | null;
+  storage_path: string; file_name: string; mime_type: string; size_bytes: number;
+  created_at: string;
+}
 export const TYPE_LABEL: Record<string,string> = {
   annual:"연차", am_half:"오전반차", pm_half:"오후반차", hourly:"시간연차", trip:"출장",
   unpaid:"무급휴가", family_event:"경조휴가", sick:"병가", official:"공가", maternity:"산전산후휴가",

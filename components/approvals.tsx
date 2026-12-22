@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DOCUMENT_LABEL, TYPE_LABEL, addDays, remainingLeave, requestDocumentLocked, weekday, won } from "@/lib/logic";
+import { AttachmentList } from "@/components/attachments";
 
 // 승인관리: 승인 대기 휴가·출장 신청, 운영일지 주간 결재,
 // 월별 출근부·근무상황부 월 단위 결재를 한곳에 모아 본다.
@@ -11,6 +12,7 @@ import { DOCUMENT_LABEL, TYPE_LABEL, addDays, remainingLeave, requestDocumentLoc
 export default function Approvals({ requests, employees, me, settings, perm,
   operationPending, operationError, canViewOperation,
   documentPending, documentError, documentApprovals, onOpenDocument,
+  attachments, attachmentsError,
   onDecideRequest, onPrintRequest, onOpenOperation, reload, setMsg }: any) {
   const [busy, setBusy] = useState("");
   const isFinal = settings.final_approver_id === me.id;
@@ -75,6 +77,8 @@ export default function Approvals({ requests, employees, me, settings, perm,
         Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
       {documentError && <p className="err">월별 출근부·근무상황부 결재 대기를 불러오지 못했어요.
         Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
+      {attachmentsError && <p className="err">출장 증빙서류를 불러오지 못했어요.
+        Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
     </div>
 
     <div className="card"><h3>휴가·출장 승인 대기 ({pending.length}건)</h3>
@@ -94,6 +98,9 @@ export default function Approvals({ requests, employees, me, settings, perm,
         {r.type === "trip" && <div className="muted">
           출장지: {r.trip?.destination || "-"}
           {r.trip?.calc ? ` · 여비 합계 ${won(r.trip.calc.total)}` : ""}</div>}
+        {r.type === "trip" &&
+          <AttachmentList attachments={(attachments || []).filter((a: any) => a.request_id === r.id)}
+            setMsg={setMsg} />}
         <div className="muted">신청일 {fmtAt(r.created_at)}
           {emp ? ` · 남은 연차 ${remainingLeave(emp, requests)}일` : ""}</div>
         {docLocked && <div className="muted">그 달 출근부·근무상황부가 결재 대기·승인 완료라

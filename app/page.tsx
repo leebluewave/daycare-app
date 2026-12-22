@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DocumentApproval, Employee, LeaveRequest, POSITIONS, Settings, TYPE_LABEL, addDays, calcTrip,
+import { DocumentApproval, Employee, LeaveRequest, POSITIONS, RequestAttachment, Settings, TYPE_LABEL, addDays, calcTrip,
   adminManager, documentLocked, findDocumentApproval, remainingLeave, requestDays,
   requestDocumentLocked, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
 import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
@@ -11,6 +11,8 @@ import Schedule from "@/components/schedule";
 import LeaveLedger from "@/components/leave-ledger";
 import Approvals from "@/components/approvals";
 import DocumentApprovalBar from "@/components/document-approval";
+import { AttachmentList, EVIDENCE_ACCEPT, EVIDENCE_BUCKET, EVIDENCE_NOTICE,
+  checkEvidenceFiles, fmtBytes, uploadEvidence } from "@/components/attachments";
 
 const LEAVE_TYPES = ["annual","am_half","pm_half","hourly","unpaid","family_event","sick","official","maternity","trip"];
 
@@ -55,6 +57,10 @@ export default function Home() {
   const [documentApprovals, setDocumentApprovals] = useState<DocumentApproval[]>([]);
   const [documentApprovalError, setDocumentApprovalError] = useState(false);
   const [operationWeek, setOperationWeek] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<RequestAttachment[]>([]);
+  const [attachmentsError, setAttachmentsError] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,7 +68,7 @@ export default function Home() {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) setLoadError(`로그인 정보를 확인하지 못했어요: ${authError.message}`);
       setUser(user); if (!user) { setLoading(false); return; }
-      const [emp, set, req, att, du, pr, op, doc] = await Promise.all([
+      const [emp, set, req, att, du, pr, op, doc, ev] = await Promise.all([
         supabase.from("employees").select("*").eq("active", true).order("created_at"),
         supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
         supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
@@ -78,11 +84,16 @@ export default function Home() {
         supabase.from("document_approvals")
           .select("doc_type,month,status,submitted_by,submitted_at,decided_by,decided_at")
           .order("month"),
+        // 출장 증빙서류 목록. migration 재실행 전이면 표가 없어 오류가 나는데,
+        // 그때는 첨부 안내만 띄우고 나머지는 정상 동작하게 한다.
+        supabase.from("request_attachments").select("*").order("created_at"),
       ]);
       setOperationPending(op.error ? [] : (op.data || []));
       setOperationPendingError(!!op.error);
       setDocumentApprovals(doc.error ? [] : ((doc.data || []) as DocumentApproval[]));
       setDocumentApprovalError(!!doc.error);
+      setAttachments(ev.error ? [] : ((ev.data || []) as RequestAttachment[]));
+      setAttachmentsError(!!ev.error);
       const errors = [emp, set, req, att, du, pr]
         .map(r => r.error?.message).filter(Boolean) as string[];
       if (!set.data) {
@@ -142,6 +153,11 @@ export default function Home() {
   const monthlyLocked = (m: string) => documentLocked(documentApprovals, "monthly_attendance", m);
   const requestLocked = (r: { start_date: string; end_date: string }) =>
     requestDocumentLocked(documentApprovals, r.start_date, r.end_date);
+  const attachmentsOf = (requestId: string) =>
+    attachments.filter(a => a.request_id === requestId);
+  // 증빙서류는 본인·지정 관리자·최종 결재자·승인관리 보기 권한자만 본다 (서버 정책과 동일).
+  const canSeeEvidence = (r: LeaveRequest) =>
+    r.employee_id === me.id || canProxy || isFinalApprover || !!perm.approvals;
   const target = (canProxy && empOf(targetId)) || me;
   const myAtt = attendance.find(a => a.employee_id === target.id && a.work_date === date);
 
@@ -169,6 +185,7 @@ export default function Home() {
     load();
   }
   function openForm(type: string, d = date, empId = target.id) {
+    setPendingFiles([]);
     setForm({ id: null, employee_id: empId, status: "pending", type, start_date: d, end_date: d, start_time: type==="hourly"?"09:00":"",
       end_time: type==="hourly"?"10:00":"", reason:"", handover:"",
       trip:{ destination:"", address:"", distanceKm:"", scope:"outside", hoursOver4:true,
@@ -176,6 +193,7 @@ export default function Home() {
         carpool:false, isDriver:true, report:"" } });
   }
   function editForm(r: LeaveRequest) {
+    setPendingFiles([]);
     setForm({ id: r.id, employee_id: r.employee_id, status: r.status, type: r.type,
       start_date: r.start_date, end_date: r.end_date, start_time: r.start_time || "",
       end_time: r.end_time || "", reason: r.reason || "", handover: r.handover || "",
@@ -184,6 +202,7 @@ export default function Home() {
         carpool:false, isDriver:true, report:"", ...(r.trip || {}) } });
   }
   async function submitForm() {
+    if (submitting) return;
     const original = form.id ? requests.find(r => r.id === form.id) : null;
     if ((original?.status === "approved" || (canProxy && form.status === "approved"))
       && (requestLocked(form) || (original && requestLocked(original)))) {
@@ -203,15 +222,27 @@ export default function Home() {
       payload.decided_by = form.status === "approved" ? me!.id : null;
       payload.decided_at = form.status === "approved" ? new Date().toISOString() : null;
     }
-    const { error } = form.id
-      ? await supabase.from("leave_requests").update(payload).eq("id", form.id)
-      : await supabase.from("leave_requests").insert(payload);
-    if (error) { setMsg(error.message); return; }
-    setForm(null);
-    setMsg(form.id ? "수정했어요"
-      : emp.id !== me!.id ? `${emp.name}님 신청을 대신 등록했어요`
-      : "신청했어요. 최종 결재자 승인을 기다려주세요");
-    load();
+    setSubmitting(true);
+    try {
+      const { data: saved, error } = form.id
+        ? await supabase.from("leave_requests").update(payload).eq("id", form.id)
+            .select("id").single()
+        : await supabase.from("leave_requests").insert(payload).select("id").single();
+      if (error || !saved) { setMsg(error?.message || "저장하지 못했어요"); return; }
+      // 출장 증빙서류: 신청이 저장된 뒤 골라둔 파일을 올린다.
+      let evidenceMsg = "";
+      if (form.type === "trip" && pendingFiles.length) {
+        const { uploaded, errors } = await uploadEvidence(saved.id, emp.id, me!.id, pendingFiles);
+        if (uploaded) evidenceMsg += ` 증빙서류 ${uploaded}개를 첨부했어요.`;
+        if (errors.length) evidenceMsg += ` 첨부 실패: ${errors.join(" / ")} 신청을 수정해서 다시 올려주세요.`;
+      }
+      setPendingFiles([]);
+      setForm(null);
+      setMsg((form.id ? "수정했어요"
+        : emp.id !== me!.id ? `${emp.name}님 신청을 대신 등록했어요`
+        : "신청했어요. 최종 결재자 승인을 기다려주세요") + evidenceMsg);
+      load();
+    } finally { setSubmitting(false); }
   }
   async function decide(r: LeaveRequest, approve: boolean) {
     const { error } = await supabase.rpc("decide_request", { p_id: r.id, p_approve: approve });
@@ -336,6 +367,10 @@ export default function Home() {
         <b>{empOf(r.employee_id)?.name}</b> <span className="muted">{empOf(r.employee_id)?.position}</span> {TYPE_LABEL[r.type]} · {r.start_date}~{r.end_date} ({r.days}일)
         · {r.status==="pending"?"승인 대기":r.status==="approved"?"승인":r.status==="rejected"?"반려":"취소"}
         <div className="muted">{r.reason}{r.type==="trip"&&r.trip?.calc?` · 여비 합계 ${won(r.trip.calc.total)}`:""}</div>
+        {r.type==="trip" && canSeeEvidence(r) &&
+          <AttachmentList attachments={attachmentsOf(r.id)}
+            canDelete={canProxy || (r.employee_id===me.id && r.status==="pending")}
+            onChanged={load} setMsg={setMsg} />}
         <div className="row">
           <button onClick={()=>printRequest(r)}>신청서 인쇄·PDF</button>
           {r.status==="pending" && settings.final_approver_id===me.id &&
@@ -347,7 +382,12 @@ export default function Home() {
               onClick={()=>editForm(r)}>수정</button>}
           {canProxy &&
             <button disabled={r.status==="approved" && requestLocked(r)} onClick={async()=>{
-              if (!confirm(`${empOf(r.employee_id)?.name||""}님 ${TYPE_LABEL[r.type]} 신청을 삭제할까요?`)) return;
+              if (!confirm(`${empOf(r.employee_id)?.name||""}님 ${TYPE_LABEL[r.type]} 신청을 삭제할까요? 첨부한 증빙서류도 함께 지워져요.`)) return;
+              const paths = attachmentsOf(r.id).map(a => a.storage_path);
+              if (paths.length) {
+                const rm = await supabase.storage.from(EVIDENCE_BUCKET).remove(paths);
+                if (rm.error) { setMsg(`증빙서류를 지우지 못해 신청을 삭제하지 않았어요: ${rm.error.message}`); return; }
+              }
               const { error } = await supabase.from("leave_requests").delete().eq("id", r.id);
               setMsg(error?error.message:"삭제했어요"); load();}}>삭제</button>}
           {(r.employee_id===me.id || canProxy) && ["pending","approved"].includes(r.status) &&
@@ -370,6 +410,7 @@ export default function Home() {
           documentApprovals={documentApprovals}
           onOpenDocument={(docType: string, m: string) => {
             setMonth(m); setTab(docType === "work_log" ? "worklog" : "monthly"); }}
+          attachments={attachments} attachmentsError={attachmentsError}
           onDecideRequest={decide} onPrintRequest={printRequest}
           onOpenOperation={(w: string) => { setOperationWeek(w); setTab("operation"); }}
           reload={load} setMsg={setMsg} />
@@ -456,6 +497,32 @@ export default function Home() {
       <textarea value={form.handover} onChange={e=>setForm({...form,handover:e.target.value})} />
       {form.type==="trip" && <TripFields form={form} setForm={setForm} settings={settings}
         position={(empOf(form.employee_id)||me).position} setMsg={setMsg} />}
+      {form.type==="trip" && <div>
+        <label>증빙서류 첨부 (영수증·수료증 사진이나 파일)</label>
+        {attachmentsError
+          ? <p className="err">증빙서류 첨부를 쓰려면 Supabase SQL Editor에서 migration.sql을 다시 실행해주세요.</p>
+          : <>
+            {form.id && <AttachmentList attachments={attachmentsOf(form.id)}
+              canDelete={canProxy || (form.employee_id===me.id && form.status==="pending")}
+              onChanged={load} setMsg={setMsg} title="이미 첨부한 증빙서류" />}
+            <input type="file" multiple accept={EVIDENCE_ACCEPT} onChange={e=>{
+              const chosen = Array.from(e.target.files || []);
+              e.target.value = "";
+              if (!chosen.length) return;
+              const existing = (form.id ? attachmentsOf(form.id).length : 0) + pendingFiles.length;
+              const { ok, problems } = checkEvidenceFiles(chosen, existing);
+              if (ok.length) setPendingFiles([...pendingFiles, ...ok]);
+              if (problems.length) setMsg(problems.join(" / "));
+            }} />
+            {pendingFiles.map((f,i)=><div key={i} className="row"
+              style={{alignItems:"center",marginTop:6}}>
+              <span style={{flex:1,minWidth:120,wordBreak:"break-all"}}>
+                {f.name} <span className="muted">({fmtBytes(f.size)}) · 저장하면 올라가요</span></span>
+              <button type="button" onClick={()=>setPendingFiles(pendingFiles.filter((_,j)=>j!==i))}>빼기</button>
+            </div>)}
+            <p className="muted">{EVIDENCE_NOTICE}</p>
+          </>}
+      </div>}
       {canProxy && <><label>상태</label>
       <select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>
         <option value="pending">승인 대기</option>
@@ -465,8 +532,9 @@ export default function Home() {
       </select></>}
       <p className="muted">차감/기간: {requestDays(form.type,form.start_date,form.end_date,form.start_time,form.end_time,settings.workday_hours)}일
         · {(empOf(form.employee_id)||me).name}님 남은 연차 {remainingLeave(empOf(form.employee_id)||me, requests)}일</p>
-      <div className="row"><button className="primary" onClick={submitForm}>{form.id ? "수정 저장" : "신청하기"}</button>
-        <button onClick={()=>setForm(null)}>닫기</button></div>
+      <div className="row"><button className="primary" disabled={submitting} onClick={submitForm}>
+          {submitting ? "저장 중…" : form.id ? "수정 저장" : "신청하기"}</button>
+        <button onClick={()=>{setPendingFiles([]);setForm(null);}}>닫기</button></div>
     </div></div>}
   </div>
   <div className="print-area">{printNode}</div>

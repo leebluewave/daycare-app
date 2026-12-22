@@ -666,3 +666,96 @@ grant execute on function public.submit_document_approval(text, text) to authent
 grant execute on function public.withdraw_document_approval(text, text) to authenticated;
 grant execute on function public.decide_document_approval(text, text, boolean) to authenticated;
 grant execute on function public.unlock_document_approval(text, text) to authenticated;
+
+-- 출장 증빙서류 첨부: 파일은 비공개 Storage 버킷, 정보는 request_attachments 표
+-- 볼 수 있는 사람: 신청 본인·지정 관리자·최종 결재자·승인관리 보기 권한자만.
+-- 올리기·삭제: 본인(승인 대기 신청만) 또는 지정 관리자.
+create table if not exists public.request_attachments (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null references public.leave_requests(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  uploaded_by uuid references public.employees(id) on delete set null,
+  storage_path text not null unique,
+  file_name text not null,
+  mime_type text not null default 'application/octet-stream',
+  size_bytes bigint not null default 0 check (size_bytes >= 0 and size_bytes <= 10485760),
+  created_at timestamptz not null default now(),
+  check (storage_path like request_id::text || '/%')
+);
+create index if not exists request_attachments_request_idx
+  on public.request_attachments (request_id);
+
+-- 신청 1건당 최대 5개 (화면에서도 막지만 서버에서도 강제)
+create or replace function public.guard_attachment_count() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if (select count(*) from public.request_attachments where request_id = new.request_id) >= 5 then
+    raise exception '증빙서류는 신청 1건당 최대 5개까지예요';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_attachment_count on public.request_attachments;
+create trigger guard_attachment_count before insert on public.request_attachments
+  for each row execute function public.guard_attachment_count();
+
+alter table public.request_attachments enable row level security;
+drop policy if exists attachments_select on public.request_attachments;
+create policy attachments_select on public.request_attachments for select to authenticated using (
+  employee_id = public.my_employee_id() or public.is_admin_manager()
+  or public.is_final_approver() or public.has_perm('approvals'));
+drop policy if exists attachments_insert on public.request_attachments;
+create policy attachments_insert on public.request_attachments for insert to authenticated
+  with check (
+    uploaded_by = public.my_employee_id()
+    and exists (select 1 from public.leave_requests r
+      where r.id = request_id and r.type = 'trip' and r.employee_id = employee_id
+        and (public.is_admin_manager()
+          or (r.employee_id = public.my_employee_id() and r.status = 'pending'))));
+drop policy if exists attachments_delete on public.request_attachments;
+create policy attachments_delete on public.request_attachments for delete to authenticated
+  using (public.is_admin_manager()
+    or (employee_id = public.my_employee_id()
+      and exists (select 1 from public.leave_requests r
+        where r.id = request_id and r.status = 'pending')));
+
+-- 비공개 버킷: 공개 링크 없음, 파일 1개 10MB, 사진·PDF·한글·오피스 형식만
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('trip-evidence', 'trip-evidence', false, 10485760, array[
+  'image/jpeg','image/png','image/webp','image/heic','image/heif','application/pdf',
+  'application/x-hwp','application/haansofthwp','application/vnd.hancom.hwp',
+  'application/vnd.hancom.hwpx','application/octet-stream',
+  'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+on conflict (id) do update set public = false, file_size_limit = 10485760,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- 파일 경로 첫 폴더가 신청 id다. 그 신청을 기준으로 접근 권한을 판정한다.
+create or replace function public.can_read_trip_evidence(p_name text) returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+  select exists (
+    select 1 from public.leave_requests r
+    where (storage.foldername(p_name))[1] ~ '^[0-9a-fA-F-]{36}$'
+      and r.id = (storage.foldername(p_name))[1]::uuid
+      and (r.employee_id = public.my_employee_id() or public.is_admin_manager()
+        or public.is_final_approver() or public.has_perm('approvals')))
+$$;
+create or replace function public.can_write_trip_evidence(p_name text) returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+  select exists (
+    select 1 from public.leave_requests r
+    where (storage.foldername(p_name))[1] ~ '^[0-9a-fA-F-]{36}$'
+      and r.id = (storage.foldername(p_name))[1]::uuid
+      and r.type = 'trip'
+      and (public.is_admin_manager()
+        or (r.employee_id = public.my_employee_id() and r.status = 'pending')))
+$$;
+
+drop policy if exists trip_evidence_select on storage.objects;
+create policy trip_evidence_select on storage.objects for select to authenticated
+  using (bucket_id = 'trip-evidence' and public.can_read_trip_evidence(name));
+drop policy if exists trip_evidence_insert on storage.objects;
+create policy trip_evidence_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'trip-evidence' and public.can_write_trip_evidence(name));
+drop policy if exists trip_evidence_delete on storage.objects;
+create policy trip_evidence_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'trip-evidence' and public.can_write_trip_evidence(name));
