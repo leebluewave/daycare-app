@@ -168,7 +168,7 @@ return <div className="form-page monthly-sheet">
 <style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <div className="form-head doc-head">
 <h2 className="monthly-title">{settings.center_name} {y}년 {m}월 출근부</h2>
-<Approval emp={adminManager(settings || ({} as Settings), employees)} approver={approval?.approver || approver} approved={approval?.status === "approved"} headStyle={{ background: "#fdf0c2"}} />
+<Approval emp={adminManager(settings || ({} as Settings), employees)} approver={approval?.approver || approver} approved={approval?.status === "approved"} headStyle={{ background: "#fff"}} />
 </div>
 <table className="sheet monthly-table"><colgroup>
 <col className="ms-col-pos" /><col className="ms-col-name" />
