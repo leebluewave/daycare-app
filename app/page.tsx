@@ -1,14 +1,16 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Employee, LeaveRequest, POSITIONS, Settings, TYPE_LABEL, addDays, calcTrip,
-  adminManager, remainingLeave, requestDays, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
+import { DocumentApproval, Employee, LeaveRequest, POSITIONS, Settings, TYPE_LABEL, addDays, calcTrip,
+  adminManager, documentLocked, findDocumentApproval, remainingLeave, requestDays,
+  requestDocumentLocked, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
 import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
 import Operation from "@/components/operation";
 import Schedule from "@/components/schedule";
 import LeaveLedger from "@/components/leave-ledger";
 import Approvals from "@/components/approvals";
+import DocumentApprovalBar from "@/components/document-approval";
 
 const LEAVE_TYPES = ["annual","am_half","pm_half","hourly","unpaid","family_event","sick","official","maternity","trip"];
 
@@ -50,6 +52,8 @@ export default function Home() {
   const [form, setForm] = useState<any>(null);
   const [operationPending, setOperationPending] = useState<any[]>([]);
   const [operationPendingError, setOperationPendingError] = useState(false);
+  const [documentApprovals, setDocumentApprovals] = useState<DocumentApproval[]>([]);
+  const [documentApprovalError, setDocumentApprovalError] = useState(false);
   const [operationWeek, setOperationWeek] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -58,7 +62,7 @@ export default function Home() {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) setLoadError(`로그인 정보를 확인하지 못했어요: ${authError.message}`);
       setUser(user); if (!user) { setLoading(false); return; }
-      const [emp, set, req, att, du, pr, op] = await Promise.all([
+      const [emp, set, req, att, du, pr, op, doc] = await Promise.all([
         supabase.from("employees").select("*").eq("active", true).order("created_at"),
         supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
         supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
@@ -69,9 +73,16 @@ export default function Home() {
         // 그때는 승인관리 화면에만 안내를 띄우고 나머지는 정상 동작하게 한다.
         supabase.from("operation_weeks").select("week_start,status,submitted_by,submitted_at")
           .eq("status", "pending").order("week_start"),
+        // 월별 출근부·근무상황부 결재 상태. migration 재실행 전이면 표가 없어
+        // 오류가 나는데, 그때는 해당 화면에만 안내를 띄우고 나머지는 정상 동작하게 한다.
+        supabase.from("document_approvals")
+          .select("doc_type,month,status,submitted_by,submitted_at,decided_by,decided_at")
+          .order("month"),
       ]);
       setOperationPending(op.error ? [] : (op.data || []));
       setOperationPendingError(!!op.error);
+      setDocumentApprovals(doc.error ? [] : ((doc.data || []) as DocumentApproval[]));
+      setDocumentApprovalError(!!doc.error);
       const errors = [emp, set, req, att, du, pr]
         .map(r => r.error?.message).filter(Boolean) as string[];
       if (!set.data) {
@@ -119,7 +130,18 @@ export default function Home() {
   // 다른 직원은 '승인관리 보기' 권한을 받아야 볼 수 있다.
   const isFinalApprover = settings.final_approver_id === me.id;
   const canSeeApprovals = canProxy || isFinalApprover || !!perm.approvals;
-  const pendingCount = requests.filter(r => r.status === "pending").length + operationPending.length;
+  const documentPending = documentApprovals.filter(d => d.status === "pending");
+  const pendingCount = requests.filter(r => r.status === "pending").length
+    + operationPending.length + documentPending.length;
+  // 인쇄 결재 칸: 승인 완료일 때만 원장 도장 (승인한 사람 도장 우선)
+  const docApprovalPrint = (docType: "monthly_attendance" | "work_log", m: string) => {
+    const row = findDocumentApproval(documentApprovals, docType, m);
+    return { status: row?.status || "draft",
+      approver: (row?.decided_by && empOf(row.decided_by)) || approver };
+  };
+  const monthlyLocked = (m: string) => documentLocked(documentApprovals, "monthly_attendance", m);
+  const requestLocked = (r: { start_date: string; end_date: string }) =>
+    requestDocumentLocked(documentApprovals, r.start_date, r.end_date);
   const target = (canProxy && empOf(targetId)) || me;
   const myAtt = attendance.find(a => a.employee_id === target.id && a.work_date === date);
 
@@ -162,6 +184,12 @@ export default function Home() {
         carpool:false, isDriver:true, report:"", ...(r.trip || {}) } });
   }
   async function submitForm() {
+    const original = form.id ? requests.find(r => r.id === form.id) : null;
+    if ((original?.status === "approved" || (canProxy && form.status === "approved"))
+      && (requestLocked(form) || (original && requestLocked(original)))) {
+      setMsg("결재 대기·승인 완료된 월의 서류에 반영되는 신청은 수정할 수 없어요. 관리자만 잠금을 해제할 수 있어요");
+      return;
+    }
     const emp = empOf(form.employee_id) || me!;
     const days = requestDays(form.type, form.start_date, form.end_date, form.start_time, form.end_time, settings!.workday_hours);
     const trip = form.type === "trip"
@@ -228,12 +256,19 @@ export default function Home() {
         {target.id!==me.id && <span className="muted">{target.name}님 출결·당직·휴가를 대신 관리 중이에요</span>}
       </div>}
       <div className="row">
-        <button className={myAtt?.status==="present"?"sel":""} onClick={()=>setStatus("present")}>출근함</button>
-        <button className={myAtt?.status==="late"?"sel":""} onClick={()=>setStatus("late")}>지각</button>
+        <button className={myAtt?.status==="present"?"sel":""} disabled={monthlyLocked(date.slice(0,7))}
+          onClick={()=>setStatus("present")}>출근함</button>
+        <button className={myAtt?.status==="late"?"sel":""} disabled={monthlyLocked(date.slice(0,7))}
+          onClick={()=>setStatus("late")}>지각</button>
         {[["annual","연차"],["am_half","오전반차"],["pm_half","오후반차"],["unpaid","무급"],["family_event","경조"]]
-          .map(([t,label])=><button key={t} onClick={()=>openForm(t)}>{label}</button>)}
-        {myAtt && <button onClick={()=>setStatus(null)}>체크 지우기</button>}
+          .map(([t,label])=><button key={t}
+            disabled={requestLocked({ start_date: date, end_date: date })}
+            onClick={()=>openForm(t)}>{label}</button>)}
+        {myAtt && <button disabled={monthlyLocked(date.slice(0,7))}
+          onClick={()=>setStatus(null)}>체크 지우기</button>}
       </div>
+      {(monthlyLocked(date.slice(0,7)) || requestLocked({ start_date: date, end_date: date })) &&
+        <p className="muted">이 달 출근부·근무상황부가 결재 대기·승인 완료라 기록을 수정할 수 없어요</p>}
       <h4>당직</h4><div className="row">
         {(["morning","afternoon"] as const).map(slot=>
           <button key={slot} className={duty.some(d=>d.employee_id===target.id&&d.work_date===date&&d.slot===slot)?"sel":""}
@@ -304,18 +339,20 @@ export default function Home() {
         <div className="row">
           <button onClick={()=>printRequest(r)}>신청서 인쇄·PDF</button>
           {r.status==="pending" && settings.final_approver_id===me.id &&
-            <button className="primary" onClick={()=>decide(r,true)}>최종 승인</button>}
+            <button className="primary" disabled={requestLocked(r)} onClick={()=>decide(r,true)}>최종 승인</button>}
           {r.status==="pending" && (perm.approve || settings.final_approver_id===me.id) &&
             <button onClick={()=>decide(r,false)}>반려</button>}
           {(canProxy || (r.employee_id===me.id && r.status==="pending")) &&
-            <button onClick={()=>editForm(r)}>수정</button>}
+            <button disabled={r.status==="approved" && requestLocked(r)}
+              onClick={()=>editForm(r)}>수정</button>}
           {canProxy &&
-            <button onClick={async()=>{
+            <button disabled={r.status==="approved" && requestLocked(r)} onClick={async()=>{
               if (!confirm(`${empOf(r.employee_id)?.name||""}님 ${TYPE_LABEL[r.type]} 신청을 삭제할까요?`)) return;
               const { error } = await supabase.from("leave_requests").delete().eq("id", r.id);
               setMsg(error?error.message:"삭제했어요"); load();}}>삭제</button>}
           {(r.employee_id===me.id || canProxy) && ["pending","approved"].includes(r.status) &&
-            <button onClick={async()=>{const {error}=await supabase.rpc("cancel_request",{p_id:r.id});
+            <button disabled={r.status==="approved" && requestLocked(r)}
+              onClick={async()=>{const {error}=await supabase.rpc("cancel_request",{p_id:r.id});
               setMsg(error?error.message:"취소했어요"); load();}}>취소</button>}
         </div></div>)}
     </div>}
@@ -329,6 +366,10 @@ export default function Home() {
       ? <Approvals requests={requests} employees={employees} me={me} settings={settings} perm={perm}
           operationPending={operationPending} operationError={operationPendingError}
           canViewOperation={!!(perm.operation || perm.staff || isFinalApprover)}
+          documentPending={documentPending} documentError={documentApprovalError}
+          documentApprovals={documentApprovals}
+          onOpenDocument={(docType: string, m: string) => {
+            setMonth(m); setTab(docType === "work_log" ? "worklog" : "monthly"); }}
           onDecideRequest={decide} onPrintRequest={printRequest}
           onOpenOperation={(w: string) => { setOperationWeek(w); setTab("operation"); }}
           reload={load} setMsg={setMsg} />
@@ -337,7 +378,11 @@ export default function Home() {
     {tab === "worklog" && <div className="card">
       <h3>근무상황부</h3>
       <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
-      <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} settings={settings} />)}>인쇄·PDF</button></div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
+      <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} settings={settings} approval={docApprovalPrint("work_log", month)} />)}>인쇄·PDF</button></div>
+      <DocumentApprovalBar docType="work_log" month={month} approvals={documentApprovals}
+        loadError={documentApprovalError} employees={employees} canSubmit={canProxy}
+        isFinalApprover={isFinalApprover} reload={load} setMsg={setMsg} />
+      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       {requests.filter(r=>r.status==="approved"&&r.start_date.startsWith(month))
         .sort((a,b)=>a.start_date.localeCompare(b.start_date))
         .map(r=><div key={r.id} className="row" style={{justifyContent:"space-between"}}>
@@ -348,9 +393,15 @@ export default function Home() {
       <h3>월별 출근부</h3>
       <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
       <button onClick={()=>setPrintNode(<MonthlySheet month={month} employees={employees}
-        attendance={attendance} requests={requests} settings={settings} />)}>A4 가로 인쇄·PDF</button></div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
+        attendance={attendance} requests={requests} settings={settings} approver={approver}
+        approval={docApprovalPrint("monthly_attendance", month)} />)}>A4 가로 인쇄·PDF</button></div>
+      <DocumentApprovalBar docType="monthly_attendance" month={month} approvals={documentApprovals}
+        loadError={documentApprovalError} employees={employees} canSubmit={canProxy}
+        isFinalApprover={isFinalApprover} reload={load} setMsg={setMsg} />
+      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       <div className="scrollx"><MonthlySheet month={month} employees={employees}
-        attendance={attendance} requests={requests} settings={settings} /></div>
+        attendance={attendance} requests={requests} settings={settings} approver={approver}
+        approval={docApprovalPrint("monthly_attendance", month)} /></div>
     </div>}
 
     {tab === "admin" && (perm.staff

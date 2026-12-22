@@ -221,7 +221,8 @@ create policy private_write on public.employee_private for all to authenticated
 
 drop policy if exists attendance_select on public.attendance;
 create policy attendance_select on public.attendance for select to authenticated using (
-  employee_id = public.my_employee_id() or public.has_perm('attendance') or public.has_perm('staff'));
+  employee_id = public.my_employee_id() or public.has_perm('attendance') or public.has_perm('staff')
+  or public.has_perm('approvals') or public.is_admin_manager() or public.is_final_approver());
 drop policy if exists attendance_insert on public.attendance;
 create policy attendance_insert on public.attendance for insert to authenticated with check (
   (employee_id = public.my_employee_id() and work_date <= current_date) or public.is_admin_manager());
@@ -519,3 +520,149 @@ grant execute on function public.submit_operation_week(date) to authenticated;
 grant execute on function public.withdraw_operation_week(date) to authenticated;
 grant execute on function public.decide_operation_week(date, boolean) to authenticated;
 grant execute on function public.unlock_operation_week(date) to authenticated;
+
+-- 월별 출근부·근무상황부 월 단위 결재: 담당(이효숙)이 올리고 최종 결재자(원장)가 승인/반려
+create table if not exists public.document_approvals (
+  doc_type text not null check (doc_type in ('monthly_attendance', 'work_log')),
+  month text not null check (month ~ '^\d{4}-(0[1-9]|1[0-2])$'),
+  status text not null default 'draft' check (status in ('draft','pending','approved','rejected')),
+  submitted_by uuid references public.employees(id) on delete set null,
+  submitted_at timestamptz,
+  decided_by uuid references public.employees(id) on delete set null,
+  decided_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (doc_type, month)
+);
+alter table public.document_approvals enable row level security;
+drop policy if exists document_approvals_select on public.document_approvals;
+create policy document_approvals_select on public.document_approvals for select to authenticated
+  using (public.has_perm('attendance') or public.has_perm('worklog') or public.has_perm('staff')
+    or public.has_perm('approvals') or public.is_admin_manager() or public.is_final_approver());
+-- 직접 쓰기 정책은 두지 않는다. 상태 변경은 아래 결재 함수로만 한다.
+
+create or replace function public.document_month_locked(p_doc_type text, p_month text)
+returns boolean language sql stable security definer set search_path = public, extensions as $$
+  select exists (select 1 from public.document_approvals
+    where doc_type = p_doc_type and month = p_month and status in ('pending', 'approved'))
+$$;
+
+-- 결재 대기·승인 완료된 월의 출근 기록은 고칠 수 없다.
+create or replace function public.guard_attendance_document_lock() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if session_user in ('postgres', 'supabase_admin', 'service_role')
+     or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role' then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op <> 'INSERT'
+     and public.document_month_locked('monthly_attendance', to_char(old.work_date, 'YYYY-MM')) then
+    raise exception '결재 대기·승인 완료된 월의 출근 기록은 수정할 수 없어요. 승인 후 수정은 관리자만 잠금을 해제할 수 있어요';
+  end if;
+  if tg_op <> 'DELETE'
+     and public.document_month_locked('monthly_attendance', to_char(new.work_date, 'YYYY-MM')) then
+    raise exception '결재 대기·승인 완료된 월의 출근 기록은 수정할 수 없어요. 승인 후 수정은 관리자만 잠금을 해제할 수 있어요';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+drop trigger if exists guard_attendance_document_lock on public.attendance;
+create trigger guard_attendance_document_lock before insert or update or delete on public.attendance
+  for each row execute function public.guard_attendance_document_lock();
+
+-- 승인된 휴가·출장은 월별 출근부(겹치는 달)와 근무상황부(시작 달)에 찍히므로,
+-- 그 달 서류가 결재 대기·승인 완료면 승인/수정/취소/삭제로 내용을 바꿀 수 없다.
+-- (대기·반려·취소 신청 자체는 서류에 찍히지 않으니 막지 않는다. 승인하는 순간 막힌다.)
+create or replace function public.guard_leave_request_document_lock() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_old_locked boolean := false;
+  v_new_locked boolean := false;
+begin
+  if session_user in ('postgres', 'supabase_admin', 'service_role')
+     or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role' then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op <> 'INSERT' and old.status = 'approved' then
+    v_old_locked :=
+      exists (select 1 from public.document_approvals
+        where doc_type = 'monthly_attendance' and status in ('pending', 'approved')
+          and month between to_char(old.start_date, 'YYYY-MM') and to_char(old.end_date, 'YYYY-MM'))
+      or public.document_month_locked('work_log', to_char(old.start_date, 'YYYY-MM'));
+  end if;
+  if tg_op <> 'DELETE' and new.status = 'approved' then
+    v_new_locked :=
+      exists (select 1 from public.document_approvals
+        where doc_type = 'monthly_attendance' and status in ('pending', 'approved')
+          and month between to_char(new.start_date, 'YYYY-MM') and to_char(new.end_date, 'YYYY-MM'))
+      or public.document_month_locked('work_log', to_char(new.start_date, 'YYYY-MM'));
+  end if;
+  if v_old_locked or v_new_locked then
+    raise exception '결재 대기·승인 완료된 월의 서류에 반영되는 신청은 수정할 수 없어요. 승인 후 수정은 관리자만 잠금을 해제할 수 있어요';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+drop trigger if exists guard_leave_request_document_lock on public.leave_requests;
+create trigger guard_leave_request_document_lock before insert or update or delete on public.leave_requests
+  for each row execute function public.guard_leave_request_document_lock();
+
+create or replace function public.submit_document_approval(p_doc_type text, p_month text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_admin_manager() then
+    raise exception '담당(이효숙)만 결재 올릴 수 있어요';
+  end if;
+  insert into public.document_approvals (doc_type, month) values (p_doc_type, p_month)
+    on conflict (doc_type, month) do nothing;
+  update public.document_approvals
+     set status = 'pending', submitted_by = public.my_employee_id(), submitted_at = now(),
+         decided_by = null, decided_at = null, updated_at = now()
+   where doc_type = p_doc_type and month = p_month and status in ('draft', 'rejected');
+  if not found then raise exception '작성 중이거나 반려된 서류만 결재 올릴 수 있어요'; end if;
+end $$;
+
+create or replace function public.withdraw_document_approval(p_doc_type text, p_month text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_admin_manager() then
+    raise exception '담당(이효숙)만 결재 올리기를 취소할 수 있어요';
+  end if;
+  update public.document_approvals
+     set status = 'draft', submitted_by = null, submitted_at = null, updated_at = now()
+   where doc_type = p_doc_type and month = p_month and status = 'pending';
+  if not found then raise exception '결재 대기 중인 서류가 아니에요'; end if;
+end $$;
+
+create or replace function public.decide_document_approval(p_doc_type text, p_month text, p_approve boolean)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_final_approver() then
+    raise exception '최종 결재자만 승인·반려할 수 있어요';
+  end if;
+  update public.document_approvals
+     set status = case when p_approve then 'approved' else 'rejected' end,
+         decided_by = public.my_employee_id(), decided_at = now(), updated_at = now()
+   where doc_type = p_doc_type and month = p_month and status = 'pending';
+  if not found then raise exception '결재 대기 중인 서류가 아니에요'; end if;
+end $$;
+
+-- 승인 후 수정 잠금 해제는 지정 관리자(이효숙)만. 작성 중으로 돌아간다.
+create or replace function public.unlock_document_approval(p_doc_type text, p_month text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_admin_manager() then
+    raise exception '관리자만 수정 잠금을 해제할 수 있어요';
+  end if;
+  update public.document_approvals
+     set status = 'draft', submitted_by = null, submitted_at = null,
+         decided_by = null, decided_at = null, updated_at = now()
+   where doc_type = p_doc_type and month = p_month and status = 'approved';
+  if not found then raise exception '승인 완료된 서류가 아니에요'; end if;
+end $$;
+
+grant execute on function public.submit_document_approval(text, text) to authenticated;
+grant execute on function public.withdraw_document_approval(text, text) to authenticated;
+grant execute on function public.decide_document_approval(text, text, boolean) to authenticated;
+grant execute on function public.unlock_document_approval(text, text) to authenticated;

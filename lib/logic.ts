@@ -34,6 +34,34 @@ export type OperationStatus = "draft" | "pending" | "approved" | "rejected";
 export const OPERATION_STATUS_LABEL: Record<OperationStatus, string> = {
   draft: "작성 중", pending: "결재 대기", approved: "승인 완료", rejected: "반려",
 };
+// 월별 출근부·근무상황부 월 단위 결재 (운영일지 주간 결재와 같은 상태값)
+export type DocumentType = "monthly_attendance" | "work_log";
+export const DOCUMENT_LABEL: Record<DocumentType, string> = {
+  monthly_attendance: "월별 출근부", work_log: "근무상황부",
+};
+export interface DocumentApproval {
+  doc_type: DocumentType; month: string; status: OperationStatus;
+  submitted_by: string | null; submitted_at: string | null;
+  decided_by: string | null; decided_at: string | null;
+}
+export function findDocumentApproval(list: DocumentApproval[] | undefined,
+  docType: DocumentType, month: string): DocumentApproval | null {
+  return (list || []).find(d => d.doc_type === docType && d.month === month) || null;
+}
+export function documentLocked(list: DocumentApproval[] | undefined,
+  docType: DocumentType, month: string): boolean {
+  const row = findDocumentApproval(list, docType, month);
+  return row?.status === "pending" || row?.status === "approved";
+}
+// 승인된 신청이 찍히는 서류(겹치는 달 출근부 + 시작 달 근무상황부) 중
+// 결재 대기·승인 완료인 달이 있으면 그 신청은 승인/수정/취소/삭제할 수 없다.
+export function requestDocumentLocked(list: DocumentApproval[] | undefined,
+  startDate: string, endDate: string): boolean {
+  return (list || []).some(d => (d.status === "pending" || d.status === "approved") && (
+    (d.doc_type === "monthly_attendance"
+      && d.month >= startDate.slice(0, 7) && d.month <= endDate.slice(0, 7))
+    || (d.doc_type === "work_log" && d.month === startDate.slice(0, 7))));
+}
 export interface LeaveRequest {
   id: string; employee_id: string; type: string; start_date: string; end_date: string;
   start_time: string; end_time: string; days: number; reason: string; handover: string;

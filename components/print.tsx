@@ -110,7 +110,7 @@ return <div className="form-page trip-page">
 </div>;
 }
 
-export function MonthlySheet({ month, employees, attendance, requests, settings}: any) {
+export function MonthlySheet({ month, employees, attendance, requests, settings, approver, approval}: any) {
 const [y, m] = month.split("-").map(Number);
 const days = eachDate(`${month}-01`, `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`);
 const dow = (d: string) => new Date(d + "T00:00:00").getDay();
@@ -150,7 +150,7 @@ return <div className="form-page monthly-sheet">
 <style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <div className="form-head doc-head">
 <h2 className="monthly-title">{settings.center_name} {y}년 {m}월 출근부</h2>
-<Approval emp={adminManager(settings || ({} as Settings), employees)} approved={false} headStyle={{ background: "#fdf0c2"}} compact />
+<Approval emp={adminManager(settings || ({} as Settings), employees)} approver={approval?.approver || approver} approved={approval?.status === "approved"} headStyle={{ background: "#fdf0c2"}} />
 </div>
 <table className="sheet monthly-table"><colgroup>
 <col className="ms-col-pos" /><col className="ms-col-name" />
@@ -169,7 +169,7 @@ return <td key={d} className={`${mk.cls}${weekendCls(d)}`}>
 </div>;
 }
 
-export function WorkLog({ month, requests, employees, approver, settings}: any) {
+export function WorkLog({ month, requests, employees, approver, settings, approval}: any) {
 const rows = requests.filter((r: LeaveRequest) => r.status === "approved" && r.start_date.startsWith(month))
 .sort((a: LeaveRequest, b: LeaveRequest) => a.start_date.localeCompare(b.start_date));
 const empOf = (id: string) => employees.find((e: Employee) => e.id === id);
@@ -178,7 +178,7 @@ return <div className="form-page">
 <style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
 <div className="form-head doc-head">
 <h1 className="form-title" style={{ letterSpacing: 16}}>근 무 상 황 부</h1>
-<Approval emp={adminManager(settings || ({} as Settings), employees)} approved={false} headStyle={blue} compact />
+<Approval emp={adminManager(settings || ({} as Settings), employees)} approver={approval?.approver || approver} approved={approval?.status === "approved"} headStyle={blue} />
 </div>
 <table className="sheet form-table worklog"><colgroup>
 <col style={{ width: "9%"}} /><col style={{ width: "23%"}} /><col style={{ width: "9%"}} />
@@ -198,7 +198,7 @@ return <div className="form-page">
 {r.start_time? <><br />({r.start_time} ~ {r.end_time})</>: ""}</td>
 <td>{r.days}</td>
 <td className="l">{r.type === "trip"? `${r.trip?.destination || ""} ${r.reason}`.trim(): r.reason}</td>
-<td><Stamp emp={empOf(r.employee_id)} small /></td><td><Stamp emp={approver} small /></td></tr>)}
+<td><Stamp emp={empOf(r.employee_id)} small /></td><td>{approval?.status === "approved"? <Stamp emp={approval?.approver || approver} small />: ""}</td></tr>)}
 {Array.from({ length: pad}, (_, i) => <tr key={`pad${i}`}><td></td><td></td><td></td><td></td><td></td><td></td></tr>)}
 </tbody></table>
 <p className="worklog-note">※ ‘종별’은 <u>휴가(연가, 병가, 공가, 특별휴가), 지참, 조퇴, 외출, 출장, 결근</u> 등을 기록</p>

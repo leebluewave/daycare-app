@@ -1,14 +1,16 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { TYPE_LABEL, addDays, remainingLeave, weekday, won } from "@/lib/logic";
+import { DOCUMENT_LABEL, TYPE_LABEL, addDays, remainingLeave, requestDocumentLocked, weekday, won } from "@/lib/logic";
 
-// 승인관리: 승인 대기 휴가·출장 신청과 운영일지 주간 결재를 한곳에 모아 본다.
+// 승인관리: 승인 대기 휴가·출장 신청, 운영일지 주간 결재,
+// 월별 출근부·근무상황부 월 단위 결재를 한곳에 모아 본다.
 // 메뉴는 기본적으로 지정 관리자(이효숙)와 최종 결재자(원장)만 보고,
 // '승인관리 보기' 권한을 받은 직원도 볼 수 있다 (page.tsx에서 게이트).
 // 최종 승인·운영일지 결재는 최종 결재자만, 신청 반려는 신청 승인 권한자도 가능 (서버 RPC가 최종 판정).
 export default function Approvals({ requests, employees, me, settings, perm,
   operationPending, operationError, canViewOperation,
+  documentPending, documentError, documentApprovals, onOpenDocument,
   onDecideRequest, onPrintRequest, onOpenOperation, reload, setMsg }: any) {
   const [busy, setBusy] = useState("");
   const isFinal = settings.final_approver_id === me.id;
@@ -36,17 +38,42 @@ export default function Approvals({ requests, employees, me, settings, perm,
     } finally { setBusy(""); }
   }
 
+  async function decideDocument(doc: any, approve: boolean) {
+    const label = DOCUMENT_LABEL[doc.doc_type as keyof typeof DOCUMENT_LABEL] || doc.doc_type;
+    const [y, m] = doc.month.split("-").map(Number);
+    if (!confirm(approve ? `${y}년 ${m}월 ${label}를 승인할까요?`
+      : `${y}년 ${m}월 ${label}를 반려할까요?`)) return;
+    const key = `${doc.doc_type}:${doc.month}`;
+    setBusy(key);
+    try {
+      const { error } = await supabase.rpc("decide_document_approval",
+        { p_doc_type: doc.doc_type, p_month: doc.month, p_approve: approve });
+      if (error) {
+        setMsg(/decide_document_approval|schema cache|does not exist/i.test(error.message)
+          ? "결재 기능을 쓰려면 Supabase SQL Editor에서 migration.sql을 다시 실행해주세요"
+          : error.message);
+        return;
+      }
+      setMsg(approve ? `${label}를 승인했어요`
+        : `${label}를 반려했어요. 담당이 수정해서 다시 올릴 수 있어요`);
+      reload();
+    } finally { setBusy(""); }
+  }
+
   return <div>
     <div className="card">
       <h3>승인관리</h3>
       <div className="row">
         <span className="chip c-late">휴가·출장 승인 대기 {pending.length}건</span>
         <span className="chip c-late">운영일지 결재 대기 {operationPending.length}건</span>
+        <span className="chip c-late">출근부·근무상황부 결재 대기 {(documentPending || []).length}건</span>
       </div>
       <p className="muted">최종 승인은 최종 결재자(원장)만 할 수 있어요.
         {isFinal ? " 승인·반려 버튼으로 바로 결재해주세요."
           : " 승인 대기 건을 확인하는 화면이에요."}</p>
       {operationError && <p className="err">운영일지 결재 대기를 불러오지 못했어요.
+        Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
+      {documentError && <p className="err">월별 출근부·근무상황부 결재 대기를 불러오지 못했어요.
         Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
     </div>
 
@@ -55,6 +82,7 @@ export default function Approvals({ requests, employees, me, settings, perm,
     </div>
     {pending.map((r: any) => {
       const emp = empOf(r.employee_id);
+      const docLocked = requestDocumentLocked(documentApprovals, r.start_date, r.end_date);
       return <div className="card" key={r.id}>
         <b>{emp?.name || "직원"}</b> <span className="muted">{emp?.position}</span>
         {" "}<span className="chip c-late">{TYPE_LABEL[r.type] || r.type}</span>
@@ -68,9 +96,11 @@ export default function Approvals({ requests, employees, me, settings, perm,
           {r.trip?.calc ? ` · 여비 합계 ${won(r.trip.calc.total)}` : ""}</div>}
         <div className="muted">신청일 {fmtAt(r.created_at)}
           {emp ? ` · 남은 연차 ${remainingLeave(emp, requests)}일` : ""}</div>
+        {docLocked && <div className="muted">그 달 출근부·근무상황부가 결재 대기·승인 완료라
+          서류 결재가 끝나거나 잠금이 해제된 뒤에 승인할 수 있어요</div>}
         <div className="row" style={{ marginTop: 8 }}>
           <button onClick={() => onPrintRequest(r)}>신청서 인쇄·PDF</button>
-          {isFinal && <button className="primary" onClick={() => {
+          {isFinal && <button className="primary" disabled={docLocked} onClick={() => {
             if (confirm(`${emp?.name || ""}님 ${TYPE_LABEL[r.type] || r.type} 신청을 승인할까요?`))
               onDecideRequest(r, true);
           }}>최종 승인</button>}
@@ -107,6 +137,36 @@ export default function Approvals({ requests, employees, me, settings, perm,
       })}
       {!isFinal && operationPending.length > 0 &&
         <p className="muted">운영일지 승인·반려는 최종 결재자(원장)만 할 수 있어요</p>}
+    </div>
+
+    <div className="card"><h3>월별 출근부·근무상황부 결재 대기 ({(documentPending || []).length}건)</h3>
+      {(documentPending || []).length === 0 && !documentError &&
+        <p className="muted">결재 대기 중인 출근부·근무상황부가 없어요</p>}
+      {(documentPending || []).map((doc: any) => {
+        const submitter = empOf(doc.submitted_by);
+        const label = DOCUMENT_LABEL[doc.doc_type as keyof typeof DOCUMENT_LABEL] || doc.doc_type;
+        const [y, m] = doc.month.split("-").map(Number);
+        const key = `${doc.doc_type}:${doc.month}`;
+        return <div key={key} style={{ borderTop: "1px solid #f3e8d2", padding: "10px 0" }}>
+          <b>{y}년 {m}월 {label}</b>
+          {" "}<span className="chip c-late">결재 대기</span>
+          <div className="muted">
+            {submitter ? <><b>{submitter.name}</b> {submitter.position}님이 </> : ""}
+            {fmtAt(doc.submitted_at)}에 결재 올렸어요</div>
+          <div className="row" style={{ marginTop: 8 }}>
+            <button onClick={() => onOpenDocument(doc.doc_type, doc.month)}>
+              {label}에서 보기</button>
+            {isFinal && <>
+              <button className="primary" disabled={busy === key}
+                onClick={() => decideDocument(doc, true)}>승인</button>
+              <button disabled={busy === key}
+                onClick={() => decideDocument(doc, false)}>반려</button>
+            </>}
+          </div>
+        </div>;
+      })}
+      {!isFinal && (documentPending || []).length > 0 &&
+        <p className="muted">출근부·근무상황부 승인·반려는 최종 결재자(원장)만 할 수 있어요</p>}
     </div>
   </div>;
 }
