@@ -68,9 +68,28 @@ export default function Home() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      // getUser()는 매번 인증 서버를 한 번 더 거친다. 저장된 세션을 먼저 읽고,
+      // 실제 데이터 조회에서 서버(RLS)가 토큰을 검증하게 해서 첫 진입을 줄인다.
+      const { data: { session }, error: authError } = await supabase.auth.getSession();
       if (authError) setLoadError(`로그인 정보를 확인하지 못했어요: ${authError.message}`);
+      const user = session?.user || null;
       setUser(user); if (!user) { setLoading(false); return; }
+      // 초대 코드 연결 전 선생님은 본인 행 하나만 확인한다. 예전에는 연결 화면이
+      // 뜨기 전에도 출근·신청·첨부·초과근무 등 10개 조회를 모두 기다렸다.
+      const mineRes = await supabase.from("employees").select("*")
+        .eq("auth_user_id", user.id).eq("active", true).maybeSingle();
+      if (mineRes.error) {
+        setLoadError(`연결 상태를 확인하지 못했어요: ${mineRes.error.message}`);
+        setSettings(DEFAULT_SETTINGS);
+        return;
+      }
+      if (!mineRes.data) {
+        setMe(null);
+        setEmployees([]);
+        setSettings(DEFAULT_SETTINGS);
+        setLoadError("");
+        return;
+      }
       const [emp, set, req, att, du, pr, op, doc, ev, ot] = await Promise.all([
         supabase.from("employees").select("*").eq("active", true).order("created_at"),
         supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
@@ -116,7 +135,7 @@ export default function Home() {
       setSettings(set.data ? { ...DEFAULT_SETTINGS, ...set.data } : DEFAULT_SETTINGS);
       setRequests(req.data || []);
       setAttendance(att.data || []); setDuty(du.data || []);
-      const mine = emps.find(e => e.auth_user_id === user.id) || null;
+      const mine = emps.find(e => e.auth_user_id === user.id) || (mineRes.data as Employee);
       setMe(mine);
       setPrivAll(pr.data || []);
       setPriv((pr.data || []).find((p:any)=>p.employee_id===mine?.id) || {});
@@ -647,13 +666,27 @@ function Mine({ me, priv, reload, setMsg }: any) {
 function Auth({ done }: any) {
   const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
   const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState<"" | "login" | "signup">("");
   async function go(signup: boolean) {
-    const fn = signup ? supabase.auth.signUp({ email, password: pw })
-                      : supabase.auth.signInWithPassword({ email, password: pw });
-    const { error } = await fn;
-    if (error) setMsg(error.message);
-    else if (signup) setMsg("가입했어요. 이메일 확인이 필요하면 메일함을 확인한 뒤 로그인해주세요");
-    else done();
+    if (busy) return;
+    setBusy(signup ? "signup" : "login");
+    setMsg("");
+    try {
+      const cleanEmail = email.trim();
+      const { data, error } = signup
+        ? await supabase.auth.signUp({ email: cleanEmail, password: pw,
+            options: { emailRedirectTo: window.location.origin } })
+        : await supabase.auth.signInWithPassword({ email: cleanEmail, password: pw });
+      if (error) { setMsg(error.message); return; }
+      // 이메일 확인을 끈 설정이면 가입 응답에 세션이 바로 들어온다.
+      // 그때 다시 로그인 버튼을 누르게 하지 말고 초대 코드 화면으로 바로 넘긴다.
+      if (data.session) await done();
+      else setMsg("가입했어요. 이메일 확인 메일의 링크를 누른 뒤 이 화면에서 로그인해주세요");
+    } catch (e: any) {
+      setMsg(e?.message || "로그인 중 문제가 생겼어요. 다시 시도해주세요");
+    } finally {
+      setBusy("");
+    }
   }
   return <div className="wrap"><div className="card" style={{maxWidth:420,margin:"40px auto"}}>
     <div style={{display:"flex",alignItems:"center",gap:6,justifyContent:"center"}}>
@@ -661,11 +694,19 @@ function Auth({ done }: any) {
       <h2 style={{margin:0,textAlign:"center"}}>충남경찰청어린이집 근태</h2>
       <img src="/sprout-logo.png" alt="벼싹 로고" style={{width:56,height:56,objectFit:"contain",flex:"none",marginLeft:3}} />
     </div>
-    <label>이메일</label><input value={email} onChange={e=>setEmail(e.target.value)} />
-    <label>비밀번호</label><input type="password" value={pw} onChange={e=>setPw(e.target.value)} />
-    {msg && <p className="err">{msg}</p>}
-    <div className="row"><button className="primary" onClick={()=>go(false)}>로그인</button>
-      <button onClick={()=>go(true)}>가입하기</button></div>
+    <form onSubmit={e=>{e.preventDefault(); go(false);}}>
+      <label>이메일</label>
+      <input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} />
+      <label>비밀번호</label>
+      <input type="password" autoComplete="current-password" value={pw} onChange={e=>setPw(e.target.value)} />
+      {msg && <p className="err">{msg}</p>}
+      <div className="row">
+        <button className="primary" type="submit" disabled={!!busy}>
+          {busy === "login" ? "로그인 중…" : "로그인"}</button>
+        <button type="button" disabled={!!busy} onClick={()=>go(true)}>
+          {busy === "signup" ? "가입 중…" : "가입하기"}</button>
+      </div>
+    </form>
     <p className="muted">가입 후 관리자에게 받은 초대 코드를 입력하면 연결돼요.</p>
   </div></div>;
 }
@@ -673,26 +714,58 @@ function Auth({ done }: any) {
 function Join({ reload, loadError }: any) {
   const [code, setCode] = useState(""); const [name, setName] = useState("");
   const [position, setPosition] = useState("사무원"); const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function connect() {
+    if (busy) return;
+    const cleanCode = code.trim();
+    if (!cleanCode) { setMsg("초대 코드를 입력해주세요"); return; }
+    setBusy(true);
+    setMsg("연결 중이에요. 잠시만 기다려주세요");
+    try {
+      // 응답이 오지 않을 때 화면이 영원히 멈춘 것처럼 보이지 않게 20초에서 끊는다.
+      // 서버에서는 이미 연결됐을 수 있으므로, 시간 초과 뒤에는 상태를 다시 확인한다.
+      const { error } = await supabase.rpc("redeem_invite_code", { p_code: cleanCode })
+        .abortSignal(AbortSignal.timeout(20000));
+      if (error) {
+        setMsg(error.message === "관리자만 수정할 수 있어요"
+          ? "연결이 서버에서 막혔어요. 관리자에게 초대 연결 SQL 실행이 필요한지 알려주세요"
+          : error.message);
+        return;
+      }
+      setMsg("연결됐어요. 화면을 불러오는 중이에요");
+      await reload();
+    } catch (e: any) {
+      const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
+      setMsg(timedOut
+        ? "응답이 늦어 연결 상태를 다시 확인하고 있어요"
+        : (e?.message || "연결 중 문제가 생겼어요. 다시 시도해주세요"));
+      if (timedOut) await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
   return <div className="wrap"><div className="card" style={{maxWidth:460,margin:"40px auto"}}>
     {loadError && <><p className="err">{loadError}</p>
-      <button onClick={reload}>다시 불러오기</button></>}
+      <button onClick={()=>reload()}>다시 불러오기</button></>}
     <h2>초대 코드로 연결하기</h2>
-    <label>초대 코드</label><input value={code} onChange={e=>setCode(e.target.value)} />
-    <button className="primary" onClick={async()=>{
-      const { error } = await supabase.rpc("redeem_invite_code", { p_code: code });
-      if (error) setMsg(error.message); else reload();
-    }}>연결하기</button>
+    <form onSubmit={e=>{e.preventDefault(); connect();}}>
+      <label>초대 코드</label>
+      <input autoComplete="one-time-code" autoCapitalize="characters" value={code}
+        onChange={e=>setCode(e.target.value)} />
+      <button className="primary" type="submit" disabled={busy}>
+        {busy ? "연결 중…" : "연결하기"}</button>
+      {msg && <p className={busy ? "muted" : "err"}>{msg}</p>}
+    </form>
     <hr/>
     <h3>처음 만드는 관리자라면</h3>
     <p className="muted">연결된 직원이 아무도 없을 때만 쓸 수 있어요.</p>
     <label>이름</label><input value={name} onChange={e=>setName(e.target.value)} />
     <label>직급</label><select value={position} onChange={e=>setPosition(e.target.value)}>
       {POSITIONS.map(p=><option key={p}>{p}</option>)}</select>
-    <button onClick={async()=>{
+    <button disabled={busy} onClick={async()=>{
       const { error } = await supabase.rpc("bootstrap_admin", { p_name: name, p_position: position });
-      if (error) setMsg(error.message); else reload();
+      if (error) setMsg(error.message); else await reload();
     }}>관리자로 시작하기</button>
-    {msg && <p className="err">{msg}</p>}
     <button onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button>
   </div></div>;
 }

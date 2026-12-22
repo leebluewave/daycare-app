@@ -204,6 +204,19 @@ begin
      or coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role' then
     return new;
   end if;
+  -- 초대 코드 연결(redeem_invite_code)은 아직 연결되지 않은 선생님 본인이 실행한다.
+  -- 코드 검증은 그 함수에서 끝났으므로, 비어 있던 auth_user_id에 본인 계정을
+  -- 채우는 변경만 허용한다. 다른 칸을 함께 바꾸는 경우는 아래에서 계속 막는다.
+  if old.auth_user_id is null and new.auth_user_id = auth.uid()
+     and new.name is not distinct from old.name
+     and new.position is not distinct from old.position
+     and new.work_start_date is not distinct from old.work_start_date
+     and new.leave_generated is not distinct from old.leave_generated
+     and new.leave_used_before is not distinct from old.leave_used_before
+     and new.permissions is not distinct from old.permissions
+     and new.active is not distinct from old.active then
+    return new;
+  end if;
   if not public.has_perm('staff') then
     if new.name is distinct from old.name or new.position is distinct from old.position
       or new.work_start_date is distinct from old.work_start_date
