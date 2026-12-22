@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { DEDUCT, Employee, LeaveRequest, TYPE_LABEL, addDays, eachDate, sortEmployees, statutoryLeave, todayStr } from "@/lib/logic";
+import { DEDUCT, Employee, LeaveRequest, SINGLE_DAY_TYPES, TYPE_LABEL, addDays, eachDate, sortEmployees, statutoryLeave, todayStr } from "@/lib/logic";
 
 export interface LeavePeriod {
   id?: string; employee_id: string; period_start: string; period_end: string;
@@ -52,17 +52,27 @@ export function ledgerRows(employees: Employee[], periods: LeavePeriod[], reques
       const carryIn = prevRemain !== null && prevRemain < 0 ? prevRemain : 0;
       const generated = r2(baseGenerated + carryIn);
       const inPeriod = (d:string)=> !period_start || (d>=period_start && d<=period_end);
+      // 기간 신청(연달아 연차)은 실제 날짜별로 나눠 기간에 넣는다.
+      // 기간 경계를 넘으면 각 기간에 속한 날짜만 차감되고, 일요일은 빼는
+      // 신청 일수 계산(requestDays)과 같은 기준을 쓴다.
+      const reqDates = (r: LeaveRequest) => SINGLE_DAY_TYPES.has(r.type)
+        ? [r.start_date]
+        : eachDate(r.start_date, r.end_date)
+            .filter(d=>new Date(d+"T00:00:00").getDay() !== 0);
       const approved = requests.filter(r=>r.employee_id===emp.id && r.status==="approved"
-        && (DEDUCT.has(r.type) || r.type==="family_event") && inPeriod(r.start_date));
-      const appUsed = approved.filter(r=>DEDUCT.has(r.type)).reduce((s,r)=>s+Number(r.days||0),0);
+        && (DEDUCT.has(r.type) || r.type==="family_event")
+        && reqDates(r).some(inPeriod));
+      const appUsed = approved.filter(r=>DEDUCT.has(r.type)).reduce((s,r)=>
+        s + (r.type === "annual"
+          ? reqDates(r).filter(inPeriod).length
+          : Number(r.days||0)), 0);
       const manualUsed = (p.history||[]).filter(h=>h.manual && DEDUCT.has(h.type))
         .reduce((s,h)=>s+Number(h.days ?? defaultDays(h.type)),0);
       const used = r2(Number(p.used_before||0) + appUsed + manualUsed);
       const remain = r2(generated - used);
       const hist = [...(p.history||[])];
       for (const r of approved) {
-        const dates = r.type==="annual" ? eachDate(r.start_date, r.end_date) : [r.start_date];
-        for (const d of dates) hist.push({ type: r.type, date: d });
+        for (const d of reqDates(r).filter(inPeriod)) hist.push({ type: r.type, date: d });
       }
       hist.sort((a,b)=>a.date.localeCompare(b.date));
       const years = emp.work_start_date && period_start

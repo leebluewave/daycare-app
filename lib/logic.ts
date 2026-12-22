@@ -80,6 +80,9 @@ export const TYPE_LABEL: Record<string,string> = {
   unpaid:"무급휴가", family_event:"경조휴가", sick:"병가", official:"공가", maternity:"산전산후휴가",
 };
 export const DEDUCT = new Set(["annual","am_half","pm_half","hourly"]);
+// 반차·시간연차는 하루짜리 신청이다. 연차 등 종일 휴가와 출장은
+// 시작일~종료일 기간으로 한 번에 신청해 신청서 한 장으로 인쇄한다.
+export const SINGLE_DAY_TYPES = new Set(["am_half","pm_half","hourly"]);
 export const ATT_LABEL: Record<string,string> = {
   present:"○", late:"△", annual:"-", am_half:"오전반차", pm_half:"오후반차",
   unpaid:"무급", family_event:"경조", sick:"병가", official:"공가", maternity:"산전산후", trip:"출",
@@ -107,7 +110,8 @@ export function requestDays(type: string, a: string, b: string, st: string, et: 
     const h = Math.max(0, (eh*60+em - (sh*60+sm))/60);
     return Math.round((h/workday)*100)/100;
   }
-  return eachDate(a,b).filter(d => { const w = new Date(d+"T00:00:00").getDay(); return w !== 0; }).length || 1;
+  if (!a || !b || b < a) return 0;
+  return eachDate(a,b).filter(d => { const w = new Date(d+"T00:00:00").getDay(); return w !== 0; }).length;
 }
 export function remainingLeave(emp: Employee, reqs: LeaveRequest[]) {
   const used = reqs.filter(r => r.employee_id === emp.id && r.status === "approved" && DEDUCT.has(r.type))

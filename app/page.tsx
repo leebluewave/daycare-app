@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DocumentApproval, Employee, LeaveRequest, POSITIONS, RequestAttachment, Settings, TYPE_LABEL, addDays, calcTrip,
-  adminManager, documentLocked, findDocumentApproval, remainingLeave, requestDays,
+  adminManager, documentLocked, findDocumentApproval, remainingLeave, requestDays, SINGLE_DAY_TYPES,
   requestDocumentLocked, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
 import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
@@ -239,8 +239,11 @@ export default function Home() {
   function editForm(r: LeaveRequest) {
     setPendingFiles([]);
     setForm({ id: r.id, employee_id: r.employee_id, status: r.status, type: r.type,
-      start_date: r.start_date, end_date: r.end_date, start_time: r.start_time || "",
-      end_time: r.end_time || "", reason: r.reason || "", handover: r.handover || "",
+      start_date: r.start_date,
+      end_date: SINGLE_DAY_TYPES.has(r.type) ? r.start_date : r.end_date,
+      start_time: r.type === "hourly" ? (r.start_time || "09:00") : "",
+      end_time: r.type === "hourly" ? (r.end_time || "10:00") : "",
+      reason: r.reason || "", handover: r.handover || "",
       trip: { destination:"", address:"", distanceKm:"", scope:"outside", hoursOver4:true,
         transportMode:"car", actualFare:"", mealCount:0, lodging:false, certificate:false,
         carpool:false, isDriver:true, report:"", ...(r.trip || {}) } });
@@ -253,12 +256,26 @@ export default function Home() {
       setMsg("결재 대기·승인 완료된 월의 서류에 반영되는 신청은 수정할 수 없어요. 관리자만 잠금을 해제할 수 있어요");
       return;
     }
+    if (!form.start_date || !form.end_date || form.end_date < form.start_date) {
+      setMsg("종료일은 시작일보다 빠를 수 없어요"); return;
+    }
+    if (form.type === "hourly" && (!form.start_time || !form.end_time || form.end_time <= form.start_time)) {
+      setMsg("시간연차 종료 시간은 시작 시간보다 늦어야 해요"); return;
+    }
     const emp = empOf(form.employee_id) || me!;
-    const days = requestDays(form.type, form.start_date, form.end_date, form.start_time, form.end_time, settings!.workday_hours);
+    // 연달아 쉬는 종일 휴가는 기간 신청 한 건(=신청서 한 장)으로 저장한다.
+    // 반차·시간연차는 하루만 저장해 출근부에 여러 날 번지지 않게 한다.
+    const endDate = SINGLE_DAY_TYPES.has(form.type) ? form.start_date : form.end_date;
+    const days = requestDays(form.type, form.start_date, endDate, form.start_time, form.end_time, settings!.workday_hours);
+    if (form.type !== "trip" && days <= 0) {
+      setMsg("일요일만으로는 휴가를 신청할 수 없어요. 기간을 다시 골라주세요"); return;
+    }
     const trip = form.type === "trip"
       ? { ...form.trip, calc: calcTrip(emp.position, form.trip, settings!.expense_rates) } : {};
     const payload: any = { employee_id: emp.id, type: form.type, start_date: form.start_date,
-      end_date: form.end_date, start_time: form.start_time, end_time: form.end_time, days,
+      end_date: endDate,
+      start_time: form.type === "hourly" ? form.start_time : "",
+      end_time: form.type === "hourly" ? form.end_time : "", days,
       reason: form.reason, handover: form.handover, trip };
     // 관리자는 대리 작성 시 승인 완료로 바로 등록할 수도 있다.
     if (canProxy && form.status) {
@@ -409,7 +426,7 @@ export default function Home() {
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
       </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
       {requests.map(r=><div className="card" key={r.id}>
-        <b>{empOf(r.employee_id)?.name}</b> <span className="muted">{empOf(r.employee_id)?.position}</span> {TYPE_LABEL[r.type]} · {r.start_date}~{r.end_date} ({r.days}일)
+        <b>{empOf(r.employee_id)?.name}</b> <span className="muted">{empOf(r.employee_id)?.position}</span> {TYPE_LABEL[r.type]} · {r.start_date}{r.end_date !== r.start_date ? `~${r.end_date}` : ""} ({r.days}일)
         · {r.status==="pending"?"승인 대기":r.status==="approved"?"승인":r.status==="rejected"?"반려":"취소"}
         <div className="muted">{r.reason}{r.type==="trip"&&r.trip?.calc?` · 여비 합계 ${won(r.trip.calc.total)}`:""}</div>
         {r.type==="trip" && canSeeEvidence(r) &&
@@ -540,14 +557,27 @@ export default function Home() {
       <select value={form.employee_id} onChange={e=>setForm({...form,employee_id:e.target.value})}>
         {employees.map(e=><option key={e.id} value={e.id}>{e.name} {e.position}{e.id===me.id?" (나)":""}</option>)}
       </select></>}
-      <label>종류</label><select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}>
+      <label>종류</label><select value={form.type} onChange={e=>{
+        const type = e.target.value;
+        setForm({ ...form, type,
+          end_date: SINGLE_DAY_TYPES.has(type) ? form.start_date : form.end_date,
+          start_time: type === "hourly" ? (form.start_time || "09:00") : "",
+          end_time: type === "hourly" ? (form.end_time || "10:00") : "" });
+      }}>
         {LEAVE_TYPES.map(t=><option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select>
       <div className="grid2">
         <div><label>시작일</label><input type="date" value={form.start_date}
-          onChange={e=>setForm({...form,start_date:e.target.value,end_date:e.target.value>form.end_date?e.target.value:form.end_date})} /></div>
-        <div><label>종료일</label><input type="date" value={form.end_date}
-          onChange={e=>setForm({...form,end_date:e.target.value})} /></div>
+          onChange={e=>setForm({ ...form, start_date: e.target.value,
+            end_date: SINGLE_DAY_TYPES.has(form.type) || e.target.value > form.end_date
+              ? e.target.value : form.end_date })} /></div>
+        <div><label>종료일</label><input type="date" min={form.start_date}
+          disabled={SINGLE_DAY_TYPES.has(form.type)} value={form.end_date}
+          onChange={e=>setForm({ ...form,
+            end_date: e.target.value < form.start_date ? form.start_date : e.target.value })} /></div>
       </div>
+      <p className="muted">{SINGLE_DAY_TYPES.has(form.type)
+        ? "반차·시간연차는 하루씩 신청해요."
+        : "연달아 쉬어도 종료일까지 한 번에 신청하면 신청서 한 장으로 나와요."}</p>
       {form.type==="hourly" && <div className="grid2">
         <div><label>시작 시간</label><input type="time" value={form.start_time} onChange={e=>setForm({...form,start_time:e.target.value})} /></div>
         <div><label>종료 시간</label><input type="time" value={form.end_time} onChange={e=>setForm({...form,end_time:e.target.value})} /></div>
@@ -591,7 +621,7 @@ export default function Home() {
         <option value="rejected">반려</option>
         <option value="cancelled">취소</option>
       </select></>}
-      <p className="muted">차감/기간: {requestDays(form.type,form.start_date,form.end_date,form.start_time,form.end_time,settings.workday_hours)}일
+      <p className="muted">차감/기간: 총 {requestDays(form.type,form.start_date,SINGLE_DAY_TYPES.has(form.type)?form.start_date:form.end_date,form.start_time,form.end_time,settings.workday_hours)}일 · 신청서 1장
         · {(empOf(form.employee_id)||me).name}님 남은 연차 {remainingLeave(empOf(form.employee_id)||me, requests)}일</p>
       <div className="row"><button className="primary" disabled={submitting} onClick={submitForm}>
           {submitting ? "저장 중…" : form.id ? "수정 저장" : "신청하기"}</button>

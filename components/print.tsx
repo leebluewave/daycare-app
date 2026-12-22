@@ -1,5 +1,5 @@
 "use client";
-import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, operationManager, adminManager, sortEmployees} from "@/lib/logic";
+import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, operationManager, adminManager, sortEmployees, SINGLE_DAY_TYPES} from "@/lib/logic";
 
 export function Stamp({ emp, small}: { emp?: Employee | null; small?: boolean}) {
 if (!emp) return null;
@@ -53,7 +53,7 @@ return <div className="form-page">
 <tr><th style={blue}>휴가사유</th><td colSpan={5} style={{ height: 150}}>{req.reason}</td></tr>
 <tr><th style={blue}>인수인계</th><td colSpan={5} style={{ height: 150}}>{req.handover}</td></tr>
 <tr><th style={blue}>휴가기간</th><td colSpan={5}>
-{fmtDate(req.start_date)} ~ {fmtDate(req.end_date)}
+{fmtDate(req.start_date)}({weekday(req.start_date)}){req.end_date !== req.start_date ? ` ~ ${fmtDate(req.end_date)}(${weekday(req.end_date)})` : ""}
 {req.start_time? ` ${req.start_time}~${req.end_time}`: ""}　총 ( {req.days})일간
 </td></tr>
 <tr><td colSpan={6} className="form-foot">
@@ -147,7 +147,9 @@ unpaid: "무급", family_event: "경조", sick: "병가", official: "공가", ma
 } as Record<string, string>)[type] ?? ATT_LABEL[type] ?? "";
 const mark = (empId: string, date: string): { label: string; cls: string; trip?: boolean } => {
 const req = requests.find((r: LeaveRequest) => r.employee_id === empId && r.status === "approved"
-&& r.start_date <= date && r.end_date >= date);
+&& r.start_date <= date && r.end_date >= date
+// 종일 휴가 기간에 낀 일요일은 차감일수에서 빠지므로 출근부에도 표시하지 않는다.
+&& !(dow(date) === 0 && !SINGLE_DAY_TYPES.has(r.type) && r.type !== "trip"));
 if (req) return req.type === "trip"
 ? { label: "출", cls: clsOf("trip"), trip: true}
 : { label: labelOf(req.type), cls: clsOf(req.type)};
