@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, adminManager, operationManager, remainingLeave, sortEmployees } from "@/lib/logic";
 
-const blankPerms = { approve:false, attendance:false, operation:false, worklog:false, staff:false };
+const blankPerms = { approve:false, approvals:false, attendance:false, operation:false, worklog:false, staff:false };
 
 export default function Admin({ employees: rawEmployees, settings, requests, reload, me }: any) {
   const employees = sortEmployees(rawEmployees || []);
@@ -106,6 +106,8 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
           <input type="checkbox" style={{width:"auto"}} checked={!!form.permissions[k]}
             onChange={e=>setForm({...form,permissions:{...form.permissions,[k]:e.target.checked}})} />{label}</label>)}
       </div>
+      <p className="muted">승인관리는 기본적으로 지정 관리자(이효숙)와 최종 결재자(원장)만 볼 수 있어요.
+        다른 직원도 보게 하려면 그 직원에게 '승인관리 보기' 권한을 체크해주세요.</p>
       <button className="primary" onClick={saveEmployee}>{form.id ? "수정 저장" : "직원 등록"}</button>
     </div>
 

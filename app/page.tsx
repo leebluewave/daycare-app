@@ -8,6 +8,7 @@ import Admin from "@/components/admin";
 import Operation from "@/components/operation";
 import Schedule from "@/components/schedule";
 import LeaveLedger from "@/components/leave-ledger";
+import Approvals from "@/components/approvals";
 
 const LEAVE_TYPES = ["annual","am_half","pm_half","hourly","unpaid","family_event","sick","official","maternity","trip"];
 
@@ -47,6 +48,9 @@ export default function Home() {
   const [loadError, setLoadError] = useState("");
   const [printNode, setPrintNode] = useState<any>(null);
   const [form, setForm] = useState<any>(null);
+  const [operationPending, setOperationPending] = useState<any[]>([]);
+  const [operationPendingError, setOperationPendingError] = useState(false);
+  const [operationWeek, setOperationWeek] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,14 +58,20 @@ export default function Home() {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) setLoadError(`로그인 정보를 확인하지 못했어요: ${authError.message}`);
       setUser(user); if (!user) { setLoading(false); return; }
-      const [emp, set, req, att, du, pr] = await Promise.all([
+      const [emp, set, req, att, du, pr, op] = await Promise.all([
         supabase.from("employees").select("*").eq("active", true).order("created_at"),
         supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
         supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
         supabase.from("attendance").select("*"),
         supabase.from("duty_assignments").select("*"),
         supabase.from("employee_private").select("*"),
+        // 운영일지 결재 대기 (승인관리용). migration 재실행 전이면 status 열이 없어 오류가 나는데,
+        // 그때는 승인관리 화면에만 안내를 띄우고 나머지는 정상 동작하게 한다.
+        supabase.from("operation_weeks").select("week_start,status,submitted_by,submitted_at")
+          .eq("status", "pending").order("week_start"),
       ]);
+      setOperationPending(op.error ? [] : (op.data || []));
+      setOperationPendingError(!!op.error);
       const errors = [emp, set, req, att, du, pr]
         .map(r => r.error?.message).filter(Boolean) as string[];
       if (!set.data) {
@@ -105,6 +115,11 @@ export default function Home() {
   // 전 직원 대리 관리는 지정 관리자(이효숙) 한 명만 가능. staff 권한이 있어도 안 된다.
   const manager = adminManager(settings, employees);
   const canProxy = !!manager && manager.id === me.id;
+  // 승인관리는 기본적으로 지정 관리자(이효숙)와 최종 결재자(원장)만 본다.
+  // 다른 직원은 '승인관리 보기' 권한을 받아야 볼 수 있다.
+  const isFinalApprover = settings.final_approver_id === me.id;
+  const canSeeApprovals = canProxy || isFinalApprover || !!perm.approvals;
+  const pendingCount = requests.filter(r => r.status === "pending").length + operationPending.length;
   const target = (canProxy && empOf(targetId)) || me;
   const myAtt = attendance.find(a => a.employee_id === target.id && a.work_date === date);
 
@@ -306,8 +321,18 @@ export default function Home() {
     </div>}
 
     {tab === "operation" && (perm.operation || perm.staff || settings.final_approver_id === me.id
-      ? <Operation settings={settings} employees={employees} duty={duty} setPrint={setPrintNode} me={me} canProxy={canProxy} />
+      ? <Operation key={operationWeek || "current"} initialWeek={operationWeek}
+          settings={settings} employees={employees} duty={duty} setPrint={setPrintNode} me={me} canProxy={canProxy} />
       : <div className="card">운영일지 작성 권한이 없어요</div>)}
+
+    {tab === "approvals" && (canSeeApprovals
+      ? <Approvals requests={requests} employees={employees} me={me} settings={settings} perm={perm}
+          operationPending={operationPending} operationError={operationPendingError}
+          canViewOperation={!!(perm.operation || perm.staff || isFinalApprover)}
+          onDecideRequest={decide} onPrintRequest={printRequest}
+          onOpenOperation={(w: string) => { setOperationWeek(w); setTab("operation"); }}
+          reload={load} setMsg={setMsg} />
+      : <div className="card">승인관리 보기 권한이 없어요</div>)}
 
     {tab === "worklog" && <div className="card">
       <h3>근무상황부</h3>
@@ -341,10 +366,14 @@ export default function Home() {
 
     <nav className="bottom">
       {[["today","오늘 출근"],["requests","휴가·출장"],["operation","운영일지"],["worklog","근무상황부"],["admin","관리자"]]
-        .map(([k,label])=><button key={k} className={tab===k?"sel":""} onClick={()=>setTab(k)}>{label}</button>)}
+        .map(([k,label])=><button key={k} className={tab===k?"sel":""}
+          onClick={()=>{ if (k==="operation") setOperationWeek(null); setTab(k); }}>{label}</button>)}
     </nav>
     {drawer && <div className="drawer" onClick={()=>setDrawer(false)}><div onClick={e=>e.stopPropagation()}>
       <h3>메뉴</h3>
+      {canSeeApprovals &&
+        <button onClick={()=>{setTab("approvals");setDrawer(false);}}>
+          승인관리{pendingCount > 0 ? ` (${pendingCount}건 대기)` : ""}</button>}
       <button onClick={()=>{setTab("monthly");setDrawer(false);}}>월별 출근부</button>
       <button onClick={()=>{setTab("schedule");setDrawer(false);}}>교사 근무시간 안내</button>
       <button onClick={()=>{setTab("ledger");setDrawer(false);}}>연차 관리대장</button>

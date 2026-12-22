@@ -4,10 +4,11 @@ import { supabase } from "@/lib/supabase";
 import { OPERATION_STATUS_LABEL, OperationStatus, addDays, dustGrade, effectiveClass, mondayOf, operationManager, todayStr, weekday } from "@/lib/logic";
 import { OperationLog, OperationLogDay, Stamp } from "./print";
 
-export default function Operation({ settings, employees, duty, setPrint, me, canProxy }: any) {
-  const [mode, setMode] = useState<"week" | "day">("day");
-  const [week, setWeek] = useState(mondayOf(todayStr()));
-  const [dayDate, setDayDate] = useState(todayStr());
+export default function Operation({ settings, employees, duty, setPrint, me, canProxy, initialWeek }: any) {
+  // 승인관리에서 특정 주를 열면 그 주 주간 보기로 시작한다.
+  const [mode, setMode] = useState<"week" | "day">(initialWeek ? "week" : "day");
+  const [week, setWeek] = useState(mondayOf(initialWeek || todayStr()));
+  const [dayDate, setDayDate] = useState(initialWeek || todayStr());
   const [data, setData] = useState<any>({ days: {} });
   const [meta, setMeta] = useState<any>({ status: "draft" });
   const [busy, setBusy] = useState(false);

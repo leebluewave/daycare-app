@@ -26,7 +26,7 @@ create table if not exists public.employees (
   work_start_date date,
   leave_generated numeric not null default 0 check (leave_generated >= 0),
   leave_used_before numeric not null default 0 check (leave_used_before >= 0),
-  permissions jsonb not null default '{"approve":false,"attendance":false,"operation":false,"worklog":false,"staff":false}'::jsonb,
+  permissions jsonb not null default '{"approve":false,"approvals":false,"attendance":false,"operation":false,"worklog":false,"staff":false}'::jsonb,
   stamp_image text,
   active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -169,8 +169,8 @@ create trigger guard_admin_manager_change before update on public.settings
 drop policy if exists employees_select on public.employees;
 create policy employees_select on public.employees for select to authenticated using (
   auth_user_id = auth.uid() or public.has_perm('staff') or public.has_perm('approve')
-  or public.has_perm('attendance') or public.has_perm('operation') or public.has_perm('worklog')
-  or public.is_final_approver());
+  or public.has_perm('approvals') or public.has_perm('attendance') or public.has_perm('operation')
+  or public.has_perm('worklog') or public.is_admin_manager() or public.is_final_approver());
 drop policy if exists employees_insert on public.employees;
 create policy employees_insert on public.employees for insert to authenticated
   with check (public.has_perm('staff'));
@@ -242,9 +242,11 @@ create policy duty_write on public.duty_assignments for all to authenticated
   with check (employee_id = public.my_employee_id() or public.is_admin_manager());
 
 drop policy if exists requests_select on public.leave_requests;
+-- 승인관리 보기 권한자·지정 관리자·최종 결재자는 승인 대기 신청을 모아 볼 수 있다.
 create policy requests_select on public.leave_requests for select to authenticated using (
-  employee_id = public.my_employee_id() or public.has_perm('approve') or public.has_perm('staff')
-  or public.has_perm('worklog') or public.has_perm('attendance') or public.is_final_approver());
+  employee_id = public.my_employee_id() or public.has_perm('approve') or public.has_perm('approvals')
+  or public.has_perm('staff') or public.has_perm('worklog') or public.has_perm('attendance')
+  or public.is_admin_manager() or public.is_final_approver());
 -- 신청 작성: 본인은 승인 대기로만, 지정 관리자는 다른 직원 신청을 대신 작성하고
 -- 승인 완료 상태로 바로 등록할 수도 있다.
 drop policy if exists requests_insert on public.leave_requests;
@@ -282,7 +284,7 @@ begin
   end if;
   insert into public.employees (auth_user_id, name, position, permissions)
   values (auth.uid(), p_name, p_position,
-    '{"approve":true,"attendance":true,"operation":true,"worklog":true,"staff":true}'::jsonb)
+    '{"approve":true,"approvals":true,"attendance":true,"operation":true,"worklog":true,"staff":true}'::jsonb)
   returning id into v_id;
   insert into public.employee_private (employee_id) values (v_id) on conflict do nothing;
   return v_id;
@@ -403,9 +405,10 @@ language sql stable security definer set search_path = public, extensions as $$
 $$;
 
 -- 최종 결재자(원장)도 운영일지를 볼 수 있어야 승인할 수 있다.
+-- 승인관리 보기 권한자도 결재 대기 주를 승인관리 탭에서 볼 수 있다.
 drop policy if exists operation_select on public.operation_weeks;
 create policy operation_select on public.operation_weeks for select to authenticated
-  using (public.has_perm('operation') or public.has_perm('staff')
+  using (public.has_perm('operation') or public.has_perm('staff') or public.has_perm('approvals')
     or public.is_final_approver() or public.is_operation_manager() or public.is_admin_manager());
 drop policy if exists operation_write on public.operation_weeks;
 create policy operation_write on public.operation_weeks for all to authenticated
