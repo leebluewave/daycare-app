@@ -421,21 +421,23 @@ button.overtime-entry { display: flex; width: 100%; align-items: center; gap: 10
 .overtime-title { text-align: center; font-size: 17px; margin: 2px 0 10px; color: #000;
   letter-spacing: .02em; white-space: nowrap; flex: none; }
 /* 칸 높이를 준 양식처럼 키워 표가 A4 한 장 높이를 꽉 채우게 한다 (미리보기·인쇄 공통) */
-table.overtime-table { table-layout: fixed; width: 100%; font-size: 9.5px;
+table.overtime-table { table-layout: fixed; width: 100%; font-size: 10.5px;
   flex: 1 1 auto; min-height: 0; height: 100%;
   background: #fff !important; color: #000 !important; border: 1.5px solid #333; }
 table.overtime-table thead tr { height: 3.2%; }
 table.overtime-table tbody tr { height: 1.82%; }
 table.overtime-table th, table.overtime-table td {
   border: 1px solid #333; padding: 1px 2px; line-height: 1.2;
+  text-align: center; vertical-align: middle;
   white-space: nowrap; overflow: hidden; }
+table.overtime-table td.l { text-align: center; }
 table.overtime-table thead th { background: #fff2cc !important; color: #000 !important;
-  font-size: 10.5px; padding: 3px 1px; }
-table.overtime-table thead th.overtime-head-small { font-size: 8.5px; line-height: 1.25; }
-.overtime-head-sub { font-size: 8.5px; font-weight: 400; }
-table.overtime-table th.overtime-kind { font-size: 9px; font-weight: 400;
+  font-size: 11.5px; padding: 3px 1px; }
+table.overtime-table thead th.overtime-head-small { font-size: 9.5px; line-height: 1.25; }
+.overtime-head-sub { font-size: 9.5px; font-weight: 400; }
+table.overtime-table th.overtime-kind { font-size: 10px; font-weight: 400;
   background: #fff !important; }
-table.overtime-table td.overtime-content { font-size: 9px; }
+table.overtime-table td.overtime-content { font-size: 10px; }
 table.overtime-table td.overtime-diag {
   background: linear-gradient(to top right, transparent calc(50% - .5px),
     #333 calc(50% - .5px), #333 calc(50% + .5px), transparent calc(50% + .5px)) !important; }
@@ -445,10 +447,10 @@ table.overtime-table td.overtime-stamp-cell { padding: 0; }
 .overtime-stamp .stamp-sm { width: 27px; height: 27px; font-size: 8px;
   padding: 2px; border-width: 1.2px; }
 table.overtime-table tbody tr.overtime-total-row { height: 2.6%; }
-table.overtime-table tr.overtime-total-row td { font-size: 11px; }
-table.overtime-table td.overtime-total-label { text-align: right; padding-right: 14px;
+table.overtime-table tr.overtime-total-row td { font-size: 12px; }
+table.overtime-table td.overtime-total-label { text-align: center;
   border-right: 0; }
-table.overtime-table td.overtime-total-value { font-weight: 700; font-size: 12px; }
+table.overtime-table td.overtime-total-value { font-weight: 700; font-size: 13px; }
 @media print {
   /* 한 장에 25개씩: 25개를 넘으면 다음 장으로 넘긴다 (순번은 이어짐) */
   .form-page.overtime-print { height: 100vh; max-height: 100vh; overflow: hidden;

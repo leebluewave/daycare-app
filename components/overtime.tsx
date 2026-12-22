@@ -286,6 +286,9 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
   // 계획시간을 입력하면 인정시간에 그대로 복사 (Lee 요청). 인정시간만 따로 고치는 것도 가능.
   const setPlan = (k: "planStart" | "planEnd", v: string) =>
     setEdit({ ...edit, [k]: v, [k === "planStart" ? "recogStart" : "recogEnd"]: v });
+  // 계획 근무내용을 입력하면 내역 근무내용에 그대로 복사 (Lee 요청). 내역만 따로 고치는 것도 가능.
+  const setPlanContent = (v: string) =>
+    setEdit({ ...edit, planContent: v, content: v });
   const timeRange = (a?: string, b?: string) =>
     a || b ? `${a || ""}~${b || ""}` : "-";
 
@@ -396,7 +399,7 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
       </div>
       <label>계획 근무내용</label>
       <input value={edit.planContent || ""} disabled={!editable}
-        onChange={e => set("planContent", e.target.value)} />
+        onChange={e => setPlanContent(e.target.value)} />
       <div className="grid2">
         <div><label>인정 시작 시간</label>
           <TimeField value={edit.recogStart} disabled={!editable}
@@ -406,7 +409,8 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
             onChange={v => set("recogEnd", v)} /></div>
       </div>
       <p className="muted">시간은 30분 단위라 분은 00분/30분만 고를 수 있어요.
-        계획시간을 입력하면 인정시간에 그대로 복사돼요. 다르면 인정시간만 따로 고쳐주세요.</p>
+        계획시간·계획 근무내용을 입력하면 인정시간·내역 근무내용에 그대로 복사돼요.
+        다르면 인정시간·내역 근무내용만 따로 고쳐주세요.</p>
       <label>내역 근무내용</label>
       <input value={edit.content || ""} disabled={!editable}
         onChange={e => set("content", e.target.value)} />
