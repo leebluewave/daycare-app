@@ -103,6 +103,13 @@ table.form-table td.top, table.op-table td.top { vertical-align: top; }
 .stamp-sm { width: 38px; height: 38px; font-size: 10px; padding: 3px; border-width: 1.5px; vertical-align: middle; }
 table.worklog tbody td { height: 42px; }
 .worklog-note { font-size: 11px; margin-top: 6px; color: #000; }
+/* 근무상황부 화면 미리보기: 인쇄 양식 그대로 A4 세로 비율로 보여준다.
+   폰에서는 가로로 밀어 보고, 인쇄할 때는 화면 미리보기가 숨겨진다. */
+.worklog-preview { border: 1px solid #dcc7a3; border-radius: 12px; background: #fff !important; }
+.worklog-preview .form-page { min-width: 780px; aspect-ratio: 210 / 297;
+  padding: 28px 34px 22px; display: flex; flex-direction: column; }
+.worklog-preview .form-head.doc-head .form-title { padding-left: 168px; }
+.worklog-preview table.worklog { flex: 1 1 auto; }
 table.op-table { font-size: 11px; table-layout: fixed; }
 table.op-table th, table.op-table td { border-color: #333; padding: 3px 4px; height: 22px; word-break: break-all; }
 table.op-table tr.op-tall td, table.op-table tr.op-tall th { height: 62px; }

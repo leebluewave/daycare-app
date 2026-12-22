@@ -64,6 +64,7 @@ export default function Home() {
   const [overtimeError, setOvertimeError] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [showWorklogPreview, setShowWorklogPreview] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -194,6 +195,9 @@ export default function Home() {
     return { status: row?.status || "draft",
       approver: approver || (row?.decided_by && empOf(row.decided_by)) };
   };
+  // 근무상황부는 화면 미리보기와 인쇄·PDF가 같은 양식을 쓰게 한다.
+  const workLogForm = <WorkLog month={month} requests={requests} employees={employees}
+    approver={approver} settings={settings} approval={docApprovalPrint("work_log", month)} />;
   const monthlyLocked = (m: string) => documentLocked(documentApprovals, "monthly_attendance", m);
   const requestLocked = (r: { start_date: string; end_date: string }) =>
     requestDocumentLocked(documentApprovals, r.start_date, r.end_date);
@@ -485,15 +489,21 @@ export default function Home() {
     {tab === "worklog" && <div className="card">
       <h3>근무상황부</h3>
       <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
-      <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} settings={settings} approval={docApprovalPrint("work_log", month)} />)}>인쇄·PDF</button></div>
+      <button onClick={()=>setPrintNode(workLogForm)}>인쇄·PDF</button></div>
       <DocumentApprovalBar docType="work_log" month={month} approvals={documentApprovals}
         loadError={documentApprovalError} employees={employees} canSubmit={canProxy}
         canDecide={canDecideFinal} reload={load} setMsg={setMsg} />
       <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
-      {requests.filter(r=>r.status==="approved"&&r.start_date.startsWith(month))
-        .sort((a,b)=>a.start_date.localeCompare(b.start_date))
-        .map(r=><div key={r.id} className="row" style={{justifyContent:"space-between"}}>
-          <span>{TYPE_LABEL[r.type]} {r.start_date}</span><span>{r.reason}</span></div>)}
+      <div className="row" style={{justifyContent:"space-between"}}>
+        <h4 style={{margin:0}}>양식 미리보기</h4>
+        <button aria-expanded={showWorklogPreview}
+          onClick={()=>setShowWorklogPreview(!showWorklogPreview)}>
+          {showWorklogPreview ? "접기" : "펼치기"}</button>
+      </div>
+      {showWorklogPreview && <>
+        <p className="muted">인쇄 양식 그대로예요. 폰에서는 옆으로 밀어 볼 수 있어요.</p>
+        <div className="scrollx worklog-preview">{workLogForm}</div>
+      </>}
     </div>}
 
     {tab === "monthly" && <div className="card">
