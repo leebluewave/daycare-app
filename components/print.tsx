@@ -4,7 +4,7 @@ import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, A
 export function Stamp({ emp, small}: { emp?: Employee | null; small?: boolean}) {
 if (!emp) return null;
 const cls = small? "stamp stamp-sm": "stamp";
-if (emp.stamp_image) return <span className={cls}><img src={emp.stamp_image} alt="도장" /></span>;
+if (emp.stamp_image) return <span className={`${cls} stamp-img`}><img src={emp.stamp_image} alt="도장" /></span>;
 return <span className={cls}>{emp.name}</span>;
 }
 

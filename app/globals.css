@@ -56,7 +56,9 @@ table.sheet th, table.sheet td { border: 1px solid #555; padding: 4px 5px; text-
 table.sheet td.l, table.sheet th.l { text-align: left; }
 .scrollx { overflow-x: auto; }
 .stamp { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border: 2px solid #c0392b; border-radius: 50%; color: #c0392b; font-weight: 700; font-size: 13px; text-align: center; line-height: 1.15; padding: 6px; word-break: keep-all; }
-.stamp img { max-width: 100%; max-height: 100%; border-radius: 50%; }
+/* 올린 도장 이미지는 빨간 테두리·여백 없이 도장만 그대로 찍힌다 */
+.stamp-img { border: none; border-radius: 0; padding: 0; }
+.stamp-img img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
 .print-area { display: none; }
 @media print {
   html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
@@ -460,6 +462,7 @@ table.overtime-table td.overtime-stamp-cell { padding: 0; }
   width: 27px; height: 27px; }
 .overtime-stamp .stamp-sm { width: 27px; height: 27px; font-size: 8px;
   padding: 2px; border-width: 1.2px; }
+.overtime-stamp .stamp-img { padding: 0; border: none; }
 table.overtime-table tbody tr.overtime-total-row { height: 2.6%; }
 table.overtime-table tr.overtime-total-row td { font-size: 12px; }
 table.overtime-table td.overtime-total-label { text-align: center;
