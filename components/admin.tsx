@@ -57,7 +57,13 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       setInviteCode(String(data));
       setInvite(`[${settings.center_name}] ${emp.name} ${emp.position} 선생님, 근태 앱 초대예요.\n`
         + `앱 링크: ${appLink}\n`
-        + `링크를 열고 가입한 뒤 초대 코드 ${data} 를 입력해주세요. 코드는 한 번만 쓸 수 있어요.`);
+        + `초대 코드: ${data} (한 번만 쓸 수 있어요)\n\n`
+        + `선생님, 근태 앱 시범 사용 안내드려요.\n`
+        + `1. 위 링크를 열고 메일과 비밀번호를 누른 뒤 회원가입해주세요.\n`
+        + `2. 초대코드를 넣고 연결하기를 눌러주세요.\n`
+        + `3. 연결되면 홈 화면에 추가해두면 앱처럼 바로 열려요. (안드로이드: 크롬 점 세 개 > 홈 화면에 추가 / 아이폰: 공유 > 홈 화면에 추가)\n`
+        + `4. 출근 체크가 되는지 살펴봐주세요.\n`
+        + `안 되거나 이상한 화면이 나오면 캡처해서 보내주세요.`);
       setMsg(`${emp.name} 선생님 초대 코드를 발급했어요. 아래 초대 문구를 복사해서 보내세요`);
       reload();
     } catch (e:any) {
@@ -121,7 +127,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
     <div className="card"><h3>직원 목록 ({employees.length}명)</h3>
       {msg && <p style={{background:"#fff3d6",border:"1px solid #e0bf87",borderRadius:8,padding:"8px 10px"}}>{msg}</p>}
       {invite && <div ref={inviteRef} style={{background:"#fdf6ea",border:"1px solid #e0bf87",borderRadius:8,padding:10,marginBottom:10}}><label>초대 문구 (복사해서 보내세요)</label>
-        <textarea rows={4} readOnly value={invite} />
+        <textarea rows={12} readOnly value={invite} />
         <div className="row" style={{marginTop:8}}>
           <button className="primary" onClick={async()=>{ try{ await navigator.clipboard.writeText(invite); setMsg("초대 문구 전체를 복사했어요"); }catch{ setMsg("복사가 안 되면 문구를 길게 눌러 직접 복사해주세요"); } }}>문구 전체 복사</button>
           {inviteCode && <button onClick={async()=>{ try{ await navigator.clipboard.writeText(inviteCode); setMsg(`초대 코드만 복사했어요: ${inviteCode}`); }catch{ setMsg("복사가 안 되면 코드를 길게 눌러 직접 복사해주세요"); } }}>코드만 복사</button>}
