@@ -337,7 +337,7 @@ export default function Home() {
     {tab === "worklog" && <div className="card">
       <h3>근무상황부</h3>
       <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
-      <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} />)}>인쇄·PDF</button></div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
+      <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} settings={settings} />)}>인쇄·PDF</button></div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       {requests.filter(r=>r.status==="approved"&&r.start_date.startsWith(month))
         .sort((a,b)=>a.start_date.localeCompare(b.start_date))
         .map(r=><div key={r.id} className="row" style={{justifyContent:"space-between"}}>

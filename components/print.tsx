@@ -1,5 +1,5 @@
 "use client";
-import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, operationManager, sortEmployees} from "@/lib/logic";
+import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, operationManager, adminManager, sortEmployees} from "@/lib/logic";
 
 export function Stamp({ emp, small}: { emp?: Employee | null; small?: boolean}) {
 if (!emp) return null;
@@ -150,7 +150,7 @@ return <div className="form-page monthly-sheet">
 <style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <div className="form-head doc-head">
 <h2 className="monthly-title">{settings.center_name} {y}년 {m}월 출근부</h2>
-<Approval approved={false} headStyle={{ background: "#fdf0c2"}} compact />
+<Approval emp={adminManager(settings || ({} as Settings), employees)} approved={false} headStyle={{ background: "#fdf0c2"}} compact />
 </div>
 <table className="sheet monthly-table"><colgroup>
 <col className="ms-col-pos" /><col className="ms-col-name" />
@@ -169,7 +169,7 @@ return <td key={d} className={`${mk.cls}${weekendCls(d)}`}>
 </div>;
 }
 
-export function WorkLog({ month, requests, employees, approver}: any) {
+export function WorkLog({ month, requests, employees, approver, settings}: any) {
 const rows = requests.filter((r: LeaveRequest) => r.status === "approved" && r.start_date.startsWith(month))
 .sort((a: LeaveRequest, b: LeaveRequest) => a.start_date.localeCompare(b.start_date));
 const empOf = (id: string) => employees.find((e: Employee) => e.id === id);
@@ -178,7 +178,7 @@ return <div className="form-page">
 <style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
 <div className="form-head doc-head">
 <h1 className="form-title" style={{ letterSpacing: 16}}>근 무 상 황 부</h1>
-<Approval approved={false} headStyle={blue} compact />
+<Approval emp={adminManager(settings || ({} as Settings), employees)} approved={false} headStyle={blue} compact />
 </div>
 <table className="sheet form-table worklog"><colgroup>
 <col style={{ width: "9%"}} /><col style={{ width: "23%"}} /><col style={{ width: "9%"}} />
