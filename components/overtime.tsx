@@ -201,7 +201,7 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
 
   // 초과근무 탭에서는 각자 로그인한 사람 것만 뜨고, 지정 관리자(이효숙)만 전체를 본다.
   // 작성·수정은 본인과 지정 관리자만, 검토 도장은 지정 관리자(Lee),
-  // 확인 도장은 최종 결재자(원장)가 승인관리의 확인 대기 목록에서 찍는다.
+  // 확인 도장은 최종 결재자(원장)가 찍고, 급할 때는 Lee가 대리로 찍을 수 있다 (도장은 원장 도장).
   const canViewAll = canProxy;
   const employee: Employee = employees.find((e: Employee) => e.id === employeeId) || me;
   const editable = employee.id === me.id || canProxy;
@@ -432,9 +432,9 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
         검토 (사무원 도장){canProxy ? "" : " — 지정 관리자만 찍을 수 있어요"}</label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
         <input type="checkbox" style={{ width: "auto" }} checked={!!edit.confirmed}
-          disabled={!isFinalApprover}
+          disabled={!(isFinalApprover || canProxy)}
           onChange={e => set("confirmed", e.target.checked)} />
-        확인 (원장 도장){isFinalApprover ? "" : " — 최종 결재자만 찍을 수 있어요"}</label>
+        확인 (원장 도장){(isFinalApprover || canProxy) ? "" : " — 최종 결재자 또는 대리 관리자만 찍을 수 있어요"}</label>
       <div className="row" style={{ marginTop: 12 }}>
         {(editable || isFinalApprover) &&
           <button className="primary" onClick={saveEdit}>저장</button>}

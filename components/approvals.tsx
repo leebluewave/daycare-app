@@ -9,15 +9,18 @@ import { actualHoursOf } from "@/components/overtime";
 // 월별 출근부·근무상황부 월 단위 결재를 한곳에 모아 본다.
 // 메뉴는 기본적으로 지정 관리자(이효숙)와 최종 결재자(원장)만 보고,
 // '승인관리 보기' 권한을 받은 직원도 볼 수 있다 (page.tsx에서 게이트).
-// 최종 승인·운영일지 결재는 최종 결재자만, 신청 반려는 신청 승인 권한자도 가능 (서버 RPC가 최종 판정).
+// 최종 승인·운영일지 결재는 최종 결재자(원장) 본인 또는 지정 관리자(Lee)가 대리로 할 수 있다.
+// 대리로 결재해도 도장은 원장 도장으로 찍힌다. 신청 반려는 신청 승인 권한자도 가능 (서버 RPC가 최종 판정).
 export default function Approvals({ requests, employees, me, settings, perm,
   operationPending, operationError, canViewOperation,
   documentPending, documentError, documentApprovals, onOpenDocument,
   attachments, attachmentsError, overtimePending, overtimeError, onPrintOvertime,
-  onDecideRequest, onPrintRequest, onOpenOperation, reload, setMsg }: any) {
+  onDecideRequest, onPrintRequest, onOpenOperation, reload, setMsg, canProxy }: any) {
   const [busy, setBusy] = useState("");
   const isFinal = settings.final_approver_id === me.id;
-  const canReject = !!perm.approve || isFinal;
+  // 원장 본인 또는 지정 관리자(Lee)가 급할 때 대리로 최종 결재 (도장은 원장 도장)
+  const canDecide = isFinal || !!canProxy;
+  const canReject = !!perm.approve || canDecide;
   const empOf = (id: string) => employees.find((e: any) => e.id === id);
   const fmtAt = (v: string) => v ? v.slice(0, 16).replace("T", " ") : "";
   const pending = requests.filter((r: any) => r.status === "pending")
@@ -101,8 +104,8 @@ export default function Approvals({ requests, employees, me, settings, perm,
         <span className="chip c-late">출근부·근무상황부 결재 대기 {(documentPending || []).length}건</span>
         <span className="chip c-late">초과근무 확인 대기 {overtimeGroups.length}건</span>
       </div>
-      <p className="muted">최종 승인은 최종 결재자(원장)만 할 수 있어요.
-        {isFinal ? " 승인·반려 버튼으로 바로 결재해주세요."
+      <p className="muted">최종 승인은 최종 결재자(원장)가 하고, 급할 때는 지정 관리자도 대리로 할 수 있어요 (도장은 원장 도장).
+        {canDecide ? " 승인·반려 버튼으로 바로 결재해주세요."
           : " 승인 대기 건을 확인하는 화면이에요."}</p>
       {operationError && <p className="err">운영일지 결재 대기를 불러오지 못했어요.
         Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
@@ -140,7 +143,7 @@ export default function Approvals({ requests, employees, me, settings, perm,
           서류 결재가 끝나거나 잠금이 해제된 뒤에 승인할 수 있어요</div>}
         <div className="row" style={{ marginTop: 8 }}>
           <button onClick={() => onPrintRequest(r)}>신청서 인쇄·PDF</button>
-          {isFinal && <button className="primary" disabled={docLocked} onClick={() => {
+          {canDecide && <button className="primary" disabled={docLocked} onClick={() => {
             if (confirm(`${emp?.name || ""}님 ${TYPE_LABEL[r.type] || r.type} 신청을 승인할까요?`))
               onDecideRequest(r, true);
           }}>최종 승인</button>}
@@ -166,7 +169,7 @@ export default function Approvals({ requests, employees, me, settings, perm,
           <div className="row" style={{ marginTop: 8 }}>
             {canViewOperation &&
               <button onClick={() => onOpenOperation(w.week_start)}>운영일지에서 보기</button>}
-            {isFinal && <>
+            {canDecide && <>
               <button className="primary" disabled={busy === w.week_start}
                 onClick={() => decideOperation(w.week_start, true)}>승인</button>
               <button disabled={busy === w.week_start}
@@ -175,8 +178,8 @@ export default function Approvals({ requests, employees, me, settings, perm,
           </div>
         </div>;
       })}
-      {!isFinal && operationPending.length > 0 &&
-        <p className="muted">운영일지 승인·반려는 최종 결재자(원장)만 할 수 있어요</p>}
+      {!canDecide && operationPending.length > 0 &&
+        <p className="muted">운영일지 승인·반려는 최종 결재자(원장) 또는 대리 관리자만 할 수 있어요</p>}
     </div>
 
     <div className="card"><h3>월별 출근부·근무상황부 결재 대기 ({(documentPending || []).length}건)</h3>
@@ -196,7 +199,7 @@ export default function Approvals({ requests, employees, me, settings, perm,
           <div className="row" style={{ marginTop: 8 }}>
             <button onClick={() => onOpenDocument(doc.doc_type, doc.month)}>
               {label}에서 보기</button>
-            {isFinal && <>
+            {canDecide && <>
               <button className="primary" disabled={busy === key}
                 onClick={() => decideDocument(doc, true)}>승인</button>
               <button disabled={busy === key}
@@ -205,8 +208,8 @@ export default function Approvals({ requests, employees, me, settings, perm,
           </div>
         </div>;
       })}
-      {!isFinal && (documentPending || []).length > 0 &&
-        <p className="muted">출근부·근무상황부 승인·반려는 최종 결재자(원장)만 할 수 있어요</p>}
+      {!canDecide && (documentPending || []).length > 0 &&
+        <p className="muted">출근부·근무상황부 승인·반려는 최종 결재자(원장) 또는 대리 관리자만 할 수 있어요</p>}
     </div>
 
     <div className="card"><h3>초과근무 확인 대기 ({overtimeGroups.length}건)</h3>
@@ -234,13 +237,13 @@ export default function Approvals({ requests, employees, me, settings, perm,
           })}
           <div className="row" style={{ marginTop: 8 }}>
             <button onClick={() => onPrintOvertime(group.items[0])}>내역서 인쇄·PDF</button>
-            {isFinal && <button className="primary" disabled={busy === key}
+            {canDecide && <button className="primary" disabled={busy === key}
               onClick={() => confirmOvertimeAll(group)}>한 번에 전체 확인 (원장 도장)</button>}
           </div>
         </div>;
       })}
-      {!isFinal && overtimeGroups.length > 0 &&
-        <p className="muted">초과근무 최종 확인 도장은 최종 결재자(원장)만 찍을 수 있어요</p>}
+      {!canDecide && overtimeGroups.length > 0 &&
+        <p className="muted">초과근무 최종 확인 도장은 최종 결재자(원장) 또는 대리 관리자만 찍을 수 있어요</p>}
     </div>
   </div>;
 }

@@ -130,6 +130,16 @@ language sql stable security definer set search_path = public, extensions as $$
   select exists (select 1 from public.settings s join public.employees e on e.id = s.final_approver_id
     where s.id = 1 and e.auth_user_id = auth.uid() and e.active)
 $$;
+-- 최종 결재는 최종 결재자(원장) 본인, 또는 급할 때 지정 관리자(Lee)가 대리로 할 수 있다.
+-- 대리로 결재해도 도장은 원장 도장으로 찍히도록 decided_by에는 최종 결재자를 기록한다.
+create or replace function public.can_final_decide() returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+  select public.is_final_approver() or public.is_admin_manager()
+$$;
+create or replace function public.final_approver_id() returns uuid
+language sql stable security definer set search_path = public, extensions as $$
+  select final_approver_id from public.settings where id = 1
+$$;
 
 alter table public.settings enable row level security;
 alter table public.employees enable row level security;
@@ -323,15 +333,16 @@ end $$;
 create or replace function public.decide_request(p_id uuid, p_approve boolean)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
-  if p_approve and not public.is_final_approver() then
-    raise exception '최종 결재자만 승인할 수 있어요';
+  if p_approve and not public.can_final_decide() then
+    raise exception '최종 결재자 또는 대리 관리자만 승인할 수 있어요';
   end if;
-  if not p_approve and not (public.has_perm('approve') or public.is_final_approver()) then
+  if not p_approve and not (public.has_perm('approve') or public.can_final_decide()) then
     raise exception '반려 권한이 없어요';
   end if;
   update public.leave_requests
      set status = case when p_approve then 'approved' else 'rejected' end,
-         decided_by = public.my_employee_id(), decided_at = now()
+         decided_by = coalesce(public.final_approver_id(), public.my_employee_id()),
+         decided_at = now()
    where id = p_id and status = 'pending';
   if not found then raise exception '승인 대기 중인 신청이 아니에요'; end if;
 end $$;
@@ -490,13 +501,14 @@ end $$;
 create or replace function public.decide_operation_week(p_week_start date, p_approve boolean)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
-  if not public.is_final_approver() then
-    raise exception '최종 결재자만 승인·반려할 수 있어요';
+  if not public.can_final_decide() then
+    raise exception '최종 결재자 또는 대리 관리자만 승인·반려할 수 있어요';
   end if;
   perform set_config('app.operation_approval', '1', true);
   update public.operation_weeks
      set status = case when p_approve then 'approved' else 'rejected' end,
-         decided_by = public.my_employee_id(), decided_at = now(), updated_at = now()
+         decided_by = coalesce(public.final_approver_id(), public.my_employee_id()),
+         decided_at = now(), updated_at = now()
    where week_start = p_week_start and status = 'pending';
   if not found then raise exception '결재 대기 중인 주가 아니에요'; end if;
 end $$;
@@ -638,12 +650,13 @@ end $$;
 create or replace function public.decide_document_approval(p_doc_type text, p_month text, p_approve boolean)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
-  if not public.is_final_approver() then
-    raise exception '최종 결재자만 승인·반려할 수 있어요';
+  if not public.can_final_decide() then
+    raise exception '최종 결재자 또는 대리 관리자만 승인·반려할 수 있어요';
   end if;
   update public.document_approvals
      set status = case when p_approve then 'approved' else 'rejected' end,
-         decided_by = public.my_employee_id(), decided_at = now(), updated_at = now()
+         decided_by = coalesce(public.final_approver_id(), public.my_employee_id()),
+         decided_at = now(), updated_at = now()
    where doc_type = p_doc_type and month = p_month and status = 'pending';
   if not found then raise exception '결재 대기 중인 서류가 아니에요'; end if;
 end $$;
@@ -780,7 +793,7 @@ create policy overtime_write on public.overtime_months for all to authenticated
   using (employee_id = public.my_employee_id() or public.is_admin_manager())
   with check (employee_id = public.my_employee_id() or public.is_admin_manager());
 
--- 확인(원장) 도장: 최종 결재자만, 해당 날짜의 confirmed 값만 바꾼다
+-- 확인(원장) 도장: 최종 결재자 또는 대리 관리자(Lee), 해당 날짜의 confirmed 값만 바꾼다
 create or replace function public.set_overtime_confirmed(
   p_employee_id uuid, p_month text, p_date text, p_confirmed boolean)
 returns void language plpgsql security definer set search_path = public, extensions as $$
@@ -789,8 +802,8 @@ declare
   v_entries jsonb;
   v_entry jsonb;
 begin
-  if not public.is_final_approver() then
-    raise exception '확인 도장은 최종 결재자만 찍을 수 있어요';
+  if not public.can_final_decide() then
+    raise exception '확인 도장은 최종 결재자 또는 대리 관리자만 찍을 수 있어요';
   end if;
   if p_date !~ '^\d{4}-\d{2}-\d{2}$' or left(p_date, 7) <> p_month then
     raise exception '날짜가 올바르지 않아요';
@@ -818,8 +831,8 @@ declare
   v_entry jsonb;
   v_count integer := 0;
 begin
-  if not public.is_final_approver() then
-    raise exception '최종 확인 도장은 최종 결재자만 찍을 수 있어요';
+  if not public.can_final_decide() then
+    raise exception '최종 확인 도장은 최종 결재자 또는 대리 관리자만 찍을 수 있어요';
   end if;
   select coalesce(data -> 'entries', '{}'::jsonb) into v_entries
     from public.overtime_months

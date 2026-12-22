@@ -6,12 +6,13 @@ import { DOCUMENT_LABEL, DocumentApproval, DocumentType, OPERATION_STATUS_LABEL,
 
 // 월별 출근부·근무상황부 월 단위 결재 컨트롤.
 // 담당(이효숙, 지정 관리자)이 결재 올리고 최종 결재자(원장)가 승인/반려한다.
+// 급할 때는 지정 관리자(Lee)가 대리로 승인/반려할 수 있고 도장은 원장 도장으로 찍힌다.
 // 결재 대기·승인 완료 달은 서버 트리거가 원본 기록 수정을 막는다.
 export default function DocumentApprovalBar({ docType, month, approvals, loadError,
-  employees, canSubmit, isFinalApprover, reload, setMsg }: {
+  employees, canSubmit, canDecide, reload, setMsg }: {
   docType: DocumentType; month: string; approvals: DocumentApproval[];
   loadError?: boolean; employees: any[]; canSubmit: boolean;
-  isFinalApprover: boolean; reload: () => void; setMsg: (m: string) => void;
+  canDecide: boolean; reload: () => void; setMsg: (m: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const row = findDocumentApproval(approvals, docType, month);
@@ -50,7 +51,7 @@ export default function DocumentApprovalBar({ docType, month, approvals, loadErr
             run("submit_document_approval", args,
               "결재 올렸어요. 최종 결재자 승인을 기다려주세요");
         }}>결재 올리기</button>}
-      {status === "pending" && isFinalApprover && <>
+      {status === "pending" && canDecide && <>
         <button className="primary" disabled={busy} onClick={() => {
           if (confirm(`${y}년 ${m}월 ${label}를 승인할까요?`))
             run("decide_document_approval", { ...args, p_approve: true }, "승인했어요");
@@ -76,7 +77,7 @@ export default function DocumentApprovalBar({ docType, month, approvals, loadErr
       Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
     {status === "pending" && <p className="muted">
       {empName(row?.submitted_by)}님이 {fmtAt(row?.submitted_at)}에 결재 올렸어요.
-      {isFinalApprover ? " 내용을 확인하고 승인 또는 반려해주세요"
+      {canDecide ? " 내용을 확인하고 승인 또는 반려해주세요 (도장은 원장 도장)"
         : " 최종 결재자 승인을 기다리는 중이라 그 달 기록을 수정할 수 없어요"}</p>}
     {status === "approved" && <p className="muted">
       {empName(row?.decided_by)}님이 {fmtAt(row?.decided_at)}에 승인했어요.

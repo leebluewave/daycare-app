@@ -149,6 +149,8 @@ export default function Home() {
   // 승인관리는 기본적으로 지정 관리자(이효숙)와 최종 결재자(원장)만 본다.
   // 다른 직원은 '승인관리 보기' 권한을 받아야 볼 수 있다.
   const isFinalApprover = settings.final_approver_id === me.id;
+  // 최종 결재는 원장 본인 또는 지정 관리자(Lee)가 급할 때 대리로 가능. 도장은 원장 도장.
+  const canDecideFinal = isFinalApprover || canProxy;
   const canSeeApprovals = canProxy || isFinalApprover || !!perm.approvals;
   const documentPending = documentApprovals.filter(d => d.status === "pending");
   // 초과근무 흐름: 작성 → 검토(Lee 도장) → 확인(원장 도장). 검토 끝난 것만 확인 대기다.
@@ -165,8 +167,9 @@ export default function Home() {
   // 인쇄 결재 칸: 승인 완료일 때만 원장 도장 (승인한 사람 도장 우선)
   const docApprovalPrint = (docType: "monthly_attendance" | "work_log", m: string) => {
     const row = findDocumentApproval(documentApprovals, docType, m);
+    // 대리 결재여도 도장은 원장 도장: 최종 결재자 우선
     return { status: row?.status || "draft",
-      approver: (row?.decided_by && empOf(row.decided_by)) || approver };
+      approver: approver || (row?.decided_by && empOf(row.decided_by)) };
   };
   const monthlyLocked = (m: string) => documentLocked(documentApprovals, "monthly_attendance", m);
   const requestLocked = (r: { start_date: string; end_date: string }) =>
@@ -237,7 +240,8 @@ export default function Home() {
     // 관리자는 대리 작성 시 승인 완료로 바로 등록할 수도 있다.
     if (canProxy && form.status) {
       payload.status = form.status;
-      payload.decided_by = form.status === "approved" ? me!.id : null;
+      // 대리로 승인 완료로 등록해도 도장은 원장 도장으로 찍히게 최종 결재자를 기록
+      payload.decided_by = form.status === "approved" ? (approver?.id || me!.id) : null;
       payload.decided_at = form.status === "approved" ? new Date().toISOString() : null;
     }
     setSubmitting(true);
@@ -391,9 +395,9 @@ export default function Home() {
             onChanged={load} setMsg={setMsg} />}
         <div className="row">
           <button onClick={()=>printRequest(r)}>신청서 인쇄·PDF</button>
-          {r.status==="pending" && settings.final_approver_id===me.id &&
+          {r.status==="pending" && canDecideFinal &&
             <button className="primary" disabled={requestLocked(r)} onClick={()=>decide(r,true)}>최종 승인</button>}
-          {r.status==="pending" && (perm.approve || settings.final_approver_id===me.id) &&
+          {r.status==="pending" && (perm.approve || canDecideFinal) &&
             <button onClick={()=>decide(r,false)}>반려</button>}
           {(canProxy || (r.employee_id===me.id && r.status==="pending")) &&
             <button disabled={r.status==="approved" && requestLocked(r)}
@@ -415,7 +419,7 @@ export default function Home() {
         </div></div>)}
     </div>}
 
-    {tab === "operation" && (perm.operation || perm.staff || settings.final_approver_id === me.id
+    {tab === "operation" && (perm.operation || perm.staff || canProxy || settings.final_approver_id === me.id
       ? <Operation key={operationWeek || "current"} initialWeek={operationWeek}
           settings={settings} employees={employees} duty={duty} setPrint={setPrintNode} me={me} canProxy={canProxy} />
       : <div className="card">운영일지 작성 권한이 없어요</div>)}
@@ -423,9 +427,9 @@ export default function Home() {
     {tab === "approvals" && (canSeeApprovals
       ? <Approvals requests={requests} employees={employees} me={me} settings={settings} perm={perm}
           operationPending={operationPending} operationError={operationPendingError}
-          canViewOperation={!!(perm.operation || perm.staff || isFinalApprover)}
+          canViewOperation={!!(perm.operation || perm.staff || canProxy || isFinalApprover)}
           documentPending={documentPending} documentError={documentApprovalError}
-          documentApprovals={documentApprovals}
+          documentApprovals={documentApprovals} canProxy={canProxy}
           onOpenDocument={(docType: string, m: string) => {
             setMonth(m); setTab(docType === "work_log" ? "worklog" : "monthly"); }}
           attachments={attachments} attachmentsError={attachmentsError}
@@ -444,7 +448,7 @@ export default function Home() {
       <button onClick={()=>setPrintNode(<WorkLog month={month} requests={requests} employees={employees} approver={approver} settings={settings} approval={docApprovalPrint("work_log", month)} />)}>인쇄·PDF</button></div>
       <DocumentApprovalBar docType="work_log" month={month} approvals={documentApprovals}
         loadError={documentApprovalError} employees={employees} canSubmit={canProxy}
-        isFinalApprover={isFinalApprover} reload={load} setMsg={setMsg} />
+        canDecide={canDecideFinal} reload={load} setMsg={setMsg} />
       <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       {requests.filter(r=>r.status==="approved"&&r.start_date.startsWith(month))
         .sort((a,b)=>a.start_date.localeCompare(b.start_date))
@@ -460,7 +464,7 @@ export default function Home() {
         approval={docApprovalPrint("monthly_attendance", month)} />)}>A4 가로 인쇄·PDF</button></div>
       <DocumentApprovalBar docType="monthly_attendance" month={month} approvals={documentApprovals}
         loadError={documentApprovalError} employees={employees} canSubmit={canProxy}
-        isFinalApprover={isFinalApprover} reload={load} setMsg={setMsg} />
+        canDecide={canDecideFinal} reload={load} setMsg={setMsg} />
       <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
       <div className="scrollx"><MonthlySheet month={month} employees={employees}
         attendance={attendance} requests={requests} settings={settings} approver={approver}

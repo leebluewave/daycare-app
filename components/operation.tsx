@@ -21,7 +21,8 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
   const locked = status === "pending" || status === "approved";
   const isManager = !!manager && manager.id === me?.id;
   const canSubmit = isManager || canProxy;
-  const isApprover = !!approver && approver.id === me?.id;
+  // 원장 본인 또는 지정 관리자(Lee)가 급할 때 대리로 승인/반려 (도장은 원장 도장)
+  const isApprover = (!!approver && approver.id === me?.id) || !!canProxy;
   const empName = (id: string) => employees.find((e: any) => e.id === id)?.name || "";
   const fmtAt = (v: string) => v ? v.slice(0, 16).replace("T", " ") : "";
   const pickDay = (d: string) => { if (!d) return; setDayDate(d); setWeek(mondayOf(d)); };
@@ -164,7 +165,7 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
           }}>수정 잠금 해제</button>}
       </div>
       {status === "pending" && <p className="muted">{empName(meta.submitted_by)}님이 {fmtAt(meta.submitted_at)}에 결재 올렸어요.
-        {isApprover ? " 내용을 확인하고 승인 또는 반려해주세요" : " 최종 결재자 승인을 기다리는 중이라 수정할 수 없어요"}</p>}
+        {isApprover ? " 내용을 확인하고 승인 또는 반려해주세요 (도장은 원장 도장)" : " 최종 결재자 승인을 기다리는 중이라 수정할 수 없어요"}</p>}
       {status === "approved" && <p className="muted">{empName(meta.decided_by)}님이 {fmtAt(meta.decided_at)}에 승인했어요. 수정이 잠겨 있어요{canProxy ? " (관리자만 해제 가능)" : ""}</p>}
       {status === "rejected" && <p className="muted">{empName(meta.decided_by)}님이 {fmtAt(meta.decided_at)}에 반려했어요. 수정해서 다시 결재 올려주세요</p>}
       {(status === "draft" || status === "rejected") && !canSubmit &&
