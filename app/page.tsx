@@ -371,13 +371,13 @@ export default function Home() {
     </nav>
     {drawer && <div className="drawer" onClick={()=>setDrawer(false)}><div onClick={e=>e.stopPropagation()}>
       <h3>메뉴</h3>
-      {canSeeApprovals &&
-        <button onClick={()=>{setTab("approvals");setDrawer(false);}}>
-          승인관리{pendingCount > 0 ? ` (${pendingCount}건 대기)` : ""}</button>}
       <button onClick={()=>{setTab("monthly");setDrawer(false);}}>월별 출근부</button>
       <button onClick={()=>{setTab("schedule");setDrawer(false);}}>교사 근무시간 안내</button>
       <button onClick={()=>{setTab("ledger");setDrawer(false);}}>연차 관리대장</button>
       <button onClick={()=>{setTab("mine");setDrawer(false);}}>내 정보·도장</button>
+      {canSeeApprovals &&
+        <button onClick={()=>{setTab("approvals");setDrawer(false);}}>
+          승인관리{pendingCount > 0 ? ` (${pendingCount}건 대기)` : ""}</button>}
       <button onClick={()=>setDrawer(false)}>닫기</button>
     </div></div>}
 
