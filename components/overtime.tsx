@@ -100,10 +100,16 @@ function TimeField({ value, disabled, onChange }: {
   </div>;
 }
 
+// 인쇄 양식은 날짜 25개 분량만 (Lee 요청): 쓴 날짜를 먼저 채우고 나머지는 빈 줄로 25개까지.
+// 쓴 날짜가 25개를 넘으면 그만큼 늘어난다 (내역이 잘리지 않게).
+export const OVERTIME_PRINT_SLOTS = 25;
 export function OvertimePrint({ month, employee, data, reviewer, approver, onReviewToggle }: any) {
   const [y, m] = month.split("-").map(Number);
-  const days = daysOfMonth(month);
   const entries: Record<string, OvertimeEntry> = data?.entries || {};
+  const usedDates = Object.keys(entries).filter(d => hasContent(entries[d])).sort();
+  const slotCount = Math.max(OVERTIME_PRINT_SLOTS, usedDates.length);
+  const slots: (string | null)[] = Array.from({ length: slotCount },
+    (_, i) => usedDates[i] ?? null);
   return <div className="form-page overtime-print">
     <style>{`@media print { @page { size: A4 portrait; margin: 0; } }`}</style>
     <h1 className="overtime-title">
@@ -133,22 +139,23 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
         <tr><th>시간</th><th>시간</th><th>시간</th><th>시간</th></tr>
       </thead>
       <tbody>
-        {days.flatMap(d => {
-          const e = entries[d] || {};
+        {slots.flatMap((d, i) => {
+          const e = (d && entries[d]) || {};
+          const key = d || `blank-${i}`;
           return [
-            <tr key={`${d}-plan`}>
+            <tr key={`${key}-plan`}>
               <th className="overtime-kind">계획</th>
-              <td rowSpan={2}>{Number(d.slice(8))}</td>
-              <td rowSpan={2}>{weekday(d)}</td>
+              <td rowSpan={2}>{d ? Number(d.slice(8)) : ""}</td>
+              <td rowSpan={2}>{d ? weekday(d) : ""}</td>
               <td rowSpan={2}>{e.clockIn || ""}</td>
               <td>{e.planStart || ""}</td><td>{e.planEnd || ""}</td>
               <td className="overtime-diag"></td><td className="overtime-diag"></td>
               <td className="l overtime-content">{e.planContent || ""}</td>
               <td rowSpan={2}>{fmtHours(actualHoursOf(e))}</td>
               <td rowSpan={2} className="overtime-stamp-cell"
-                style={onReviewToggle ? { cursor: "pointer" } : undefined}
-                title={onReviewToggle ? "눌러서 검토 도장 찍기/지우기" : undefined}
-                onClick={onReviewToggle ? () => onReviewToggle(d) : undefined}>
+                style={onReviewToggle && d ? { cursor: "pointer" } : undefined}
+                title={onReviewToggle && d ? "눌러서 검토 도장 찍기/지우기" : undefined}
+                onClick={onReviewToggle && d ? () => onReviewToggle(d) : undefined}>
                 {e.reviewed && reviewer
                   ? <span className="overtime-stamp"><Stamp emp={reviewer} small /></span> : ""}</td>
               <td rowSpan={2} className="overtime-stamp-cell">
@@ -156,7 +163,7 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
                   ? <span className="overtime-stamp"><Stamp emp={approver} small /></span> : ""}</td>
               <td rowSpan={2} className="l overtime-content">{e.note || ""}</td>
             </tr>,
-            <tr key={`${d}-actual`}>
+            <tr key={`${key}-actual`}>
               <th className="overtime-kind">내역</th>
               <td className="overtime-diag"></td><td className="overtime-diag"></td>
               <td>{e.recogStart || ""}</td><td>{e.recogEnd || ""}</td>
@@ -182,6 +189,7 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [edit, setEdit] = useState<any>(null);
+  const [showPreview, setShowPreview] = useState(false); // 양식 미리보기는 접어둔다 (Lee 요청)
 
   // 초과근무 탭에서는 각자 로그인한 사람 것만 뜨고, 지정 관리자(이효숙)만 전체를 본다.
   // 작성·수정은 본인과 지정 관리자만, 검토 도장은 지정 관리자(Lee),
@@ -343,15 +351,21 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
     </div>
 
     <div className="card">
-      <h4 style={{ marginTop: 0 }}>양식 미리보기</h4>
-      <p className="muted">{canProxy
-        ? "캡스와 대조하면서 줄마다 검토 칸을 누르면 검토 도장이 찍혀요. 다시 누르면 지워져요."
-        : "인쇄 양식 그대로예요. 검토는 지정 관리자, 확인은 원장님이 해요."}</p>
-      <div className="scrollx overtime-preview">
-        <OvertimePrint month={month} employee={employee} data={data}
-          reviewer={reviewer} approver={approver}
-          onReviewToggle={canProxy ? toggleReviewed : undefined} />
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h4 style={{ margin: 0 }}>양식 미리보기</h4>
+        <button onClick={() => setShowPreview(!showPreview)}>
+          {showPreview ? "접기" : "펼치기"}</button>
       </div>
+      {showPreview && <>
+        <p className="muted">{canProxy
+          ? "캡스와 대조하면서 줄마다 검토 칸을 누르면 검토 도장이 찍혀요. 다시 누르면 지워져요."
+          : "인쇄 양식 그대로예요. 검토는 지정 관리자, 확인은 원장님이 해요."}</p>
+        <div className="scrollx overtime-preview">
+          <OvertimePrint month={month} employee={employee} data={data}
+            reviewer={reviewer} approver={approver}
+            onReviewToggle={canProxy ? toggleReviewed : undefined} />
+        </div>
+      </>}
     </div>
 
     {edit && <div className="modal"><div>
