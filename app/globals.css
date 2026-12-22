@@ -69,7 +69,7 @@ table.sheet td.l, table.sheet th.l { text-align: left; }
 .form-page { background: #fff !important; color: #000 !important; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
 .form-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .form-title { font-size: 26px; margin: 10px 0 14px; color: #000; }
-table.sheet.approval { width: 150px; flex: none; margin-bottom: -1px; font-size: 11px; }
+table.sheet.approval { width: 150px; flex: none; margin-bottom: -1px; font-size: 11px; table-layout: fixed; }
 table.sheet.approval .approval-cell { height: 46px; }
 table.form-table { font-size: 13px; }
 table.form-table th, table.form-table td { border-color: #333; padding: 7px 8px; height: 30px; }

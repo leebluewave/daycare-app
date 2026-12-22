@@ -14,8 +14,8 @@ const peachLight = { background: "#fbe0cb"} as const;
 const grayBand = { background: "#eeeeee"} as const; // 출장신청서 띠 (기준 양식 연회색)
 
 function Approval({ emp, approver, approved, label = "담당", headStyle, nameText}: any) {
-return <table className="sheet approval"><tbody>
-<tr><th rowSpan={2} style={{ width: 26,...(headStyle || {})}}>결<br/>재</th>
+return <table className="sheet approval"><colgroup><col style={{ width: 26 }} /><col /><col /></colgroup><tbody>
+<tr><th rowSpan={2} style={headStyle}>결<br/>재</th>
 <th style={headStyle}>{label}</th><th style={headStyle}>원장</th></tr>
 <tr><td className="approval-cell">{nameText? (emp?.name || ""): <Stamp emp={emp} small />}</td>
 <td className="approval-cell">{approved? <Stamp emp={approver} small />: ""}</td></tr>
@@ -222,7 +222,7 @@ return vals.length? vals.reduce((s: number, v: any) => s + (Number(v) || 0), 0):
 };
 const weekNo = Math.ceil(Number(days[0].slice(8)) / 7);
 const dutyCell = (d: string, emp: any, showIn: boolean) =>
-<td key={d} colSpan={subCols.length} className="duty-cell">{emp? <>{emp.name} (인) <Stamp emp={emp} small /></>: showIn? "(인)": ""}</td>;
+<td key={d} colSpan={subCols.length} className="duty-cell">{emp? <>{emp.name} <Stamp emp={emp} small /></>: showIn? "(인)": ""}</td>;
 return <div className="form-page op-week">
 <style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <div className="form-head">
@@ -325,10 +325,10 @@ return <div className="form-page op-day">
 <td colSpan={5} className="l top">{day.visitors || ""}</td></tr>
 <tr><th rowSpan={5} style={peach}>당직</th>
 <td colSpan={5} className="duty-cell">오전　{dutyOf("morning")[0]
-? <>{dutyOf("morning")[0].name} (인) <Stamp emp={dutyOf("morning")[0]} small /></>: "(인)"}</td></tr>
+? <>{dutyOf("morning")[0].name} <Stamp emp={dutyOf("morning")[0]} small /></>: "(인)"}</td></tr>
 {[0, 1, 2, 3].map(r =>
 <tr key={r}><td colSpan={5} className="duty-cell">{r === 0? "오후　": "　　　"}
-{afternoon[r]? <>{afternoon[r].name} (인) <Stamp emp={afternoon[r]} small /></>: "(인)"}</td></tr>)}
+{afternoon[r]? <>{afternoon[r].name} <Stamp emp={afternoon[r]} small /></>: "(인)"}</td></tr>)}
 </tbody></table>
 <p className="op-source">미세먼지·초미세먼지 출처: {data.dustSource || "한국환경공단 에어코리아"}</p>
 </div>;
