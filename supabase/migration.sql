@@ -26,7 +26,7 @@ create table if not exists public.employees (
   work_start_date date,
   leave_generated numeric not null default 0 check (leave_generated >= 0),
   leave_used_before numeric not null default 0 check (leave_used_before >= 0),
-  permissions jsonb not null default '{"approve":false,"approvals":false,"attendance":false,"operation":false,"worklog":false,"ledger":false,"staff":false}'::jsonb,
+  permissions jsonb not null default '{"approve":false,"approvals":false,"attendance":false,"operation":false,"worklog":false,"ledger":false,"schedule":false,"staff":false}'::jsonb,
   stamp_image text,
   active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -308,7 +308,7 @@ begin
   end if;
   insert into public.employees (auth_user_id, name, position, permissions)
   values (auth.uid(), p_name, p_position,
-    '{"approve":true,"approvals":true,"attendance":true,"operation":true,"worklog":true,"ledger":true,"staff":true}'::jsonb)
+    '{"approve":true,"approvals":true,"attendance":true,"operation":true,"worklog":true,"ledger":true,"schedule":true,"staff":true}'::jsonb)
   returning id into v_id;
   insert into public.employee_private (employee_id) values (v_id) on conflict do nothing;
   return v_id;
@@ -375,12 +375,16 @@ grant execute on function public.redeem_invite_code(text) to authenticated;
 grant execute on function public.decide_request(uuid, boolean) to authenticated;
 grant execute on function public.cancel_request(uuid) to authenticated;
 
+-- 교사 근무시간 안내 조회는 별도 권한 없이 연결된 모든 교직원이 가능하다.
+-- 수정·저장은 지정 관리자(Lee)와 '교사 근무시간 안내 수정'(schedule)
+-- 권한을 배분받은 담당 교사만 가능하다.
 drop policy if exists schedule_select on public.schedule_months;
 create policy schedule_select on public.schedule_months for select to authenticated
   using (public.my_employee_id() is not null);
 drop policy if exists schedule_write on public.schedule_months;
 create policy schedule_write on public.schedule_months for all to authenticated
-  using (public.has_perm('staff')) with check (public.has_perm('staff'));
+  using (public.has_perm('schedule') or public.is_admin_manager())
+  with check (public.has_perm('schedule') or public.is_admin_manager());
 
 -- 연차 휴가 관리대장: 직원별 연차 발생 기간 행
 create table if not exists public.leave_periods (

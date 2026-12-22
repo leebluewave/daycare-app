@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, adminManager, operationManager, remainingLeave, sortEmployees } from "@/lib/logic";
 
-const blankPerms = { approve:false, approvals:false, attendance:false, operation:false, worklog:false, ledger:false, staff:false };
+const blankPerms = { approve:false, approvals:false, attendance:false, operation:false, worklog:false, ledger:false, schedule:false, staff:false };
 
 export default function Admin({ employees: rawEmployees, settings, requests, reload, me }: any) {
   const employees = sortEmployees(rawEmployees || []);
@@ -114,7 +114,9 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       </div>
       <p className="muted">승인관리는 기본적으로 지정 관리자(이효숙)와 최종 결재자(원장)만 볼 수 있어요.
         다른 직원도 보게 하려면 그 직원에게 '승인관리 보기' 권한을 체크해주세요.
-        '내 연차대장 보기'를 체크하면 그 직원은 본인 연차 잔여·사용 내역만 볼 수 있어요(다른 직원 것은 안 보이고 수정도 안 돼요).</p>
+        '내 연차대장 보기'를 체크하면 그 직원은 본인 연차 잔여·사용 내역만 볼 수 있어요(다른 직원 것은 안 보이고 수정도 안 돼요).
+        교사 근무시간 안내는 모든 교직원이 볼 수 있고, 수정은 지정 관리자(이효숙)와
+        '교사 근무시간 안내 수정'을 체크한 담당 교사만 할 수 있어요.</p>
       <button className="primary" onClick={saveEmployee}>{form.id ? "수정 저장" : "직원 등록"}</button>
     </div>
 

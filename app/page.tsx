@@ -502,7 +502,10 @@ export default function Home() {
       isFinalApprover={isFinalApprover} reviewer={manager} approver={approver}
       setPrint={setPrintNode} />}
 
-    {tab === "schedule" && <Schedule canEdit={!!perm.staff} setPrint={setPrintNode} />}
+    {/* 교사 근무시간 안내는 권한과 상관없이 연결된 모든 교직원이 볼 수 있다.
+        수정·저장은 지정 관리자(Lee)와 '교사 근무시간 안내 수정' 권한을
+        배분받은 담당 교사만 가능하다. */}
+    {tab === "schedule" && <Schedule canEdit={!!(perm.schedule || canProxy)} setPrint={setPrintNode} />}
     {tab === "ledger" && (canSeeAllLedger
       ? <LeaveLedger employees={employees} requests={requests} settings={settings} canEdit={canProxy} setPrint={setPrintNode} reload={load} />
       : perm.ledger
