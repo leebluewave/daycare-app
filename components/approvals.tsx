@@ -13,6 +13,7 @@ import { actualHoursOf } from "@/components/overtime";
 // '승인관리 보기' 권한을 받은 직원도 볼 수 있다 (page.tsx에서 게이트).
 // 최종 승인·승인 취소는 최종 결재자(원장) 본인 또는 지정 관리자(Lee)가 대리로 할 수 있다.
 // 대리로 결재해도 도장은 원장 도장으로 찍힌다. 신청 반려는 신청 승인 권한자도 가능 (서버 RPC가 최종 판정).
+// 기간 정해서 한 번에 뽑기는 맨 아래에 두고 지정 관리자(Lee)만 본다.
 export default function Approvals({ requests, employees, me, settings, perm,
   operationPending, operationApproved, operationError, canViewOperation,
   documentPending, documentError, documentApprovals, onOpenDocument,
@@ -249,50 +250,6 @@ export default function Approvals({ requests, employees, me, settings, perm,
         Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
     </div>
 
-    <div className="card">
-      <h3>기간 정해서 한 번에 뽑기</h3>
-      <p className="muted">한 달치 결재가 다 끝나면 기간을 정해서 모든 선생님 승인완료 서류를
-        한 번에 인쇄·PDF로 뽑을 수 있어요. 신청서 → 초과근무 → 운영일지 → 출근부·근무상황부
-        순서로 나오고, 가로 양식(운영일지·출근부)은 자동으로 가로로 나와요.
-        승인 대기·반려 건은 빠지고, 초과근무는 확인완료된 선생님·월만 들어가요
-        (그 달에 아직 확인 안 된 줄이 있으면 그 줄은 확인 도장 없이 나와요).</p>
-      <div className="row">
-        <button onClick={() => { const r = monthRange(0); setBatchFrom(r.from); setBatchTo(r.to); }}>이번 달</button>
-        <button onClick={() => { const r = monthRange(-1); setBatchFrom(r.from); setBatchTo(r.to); }}>지난달</button>
-      </div>
-      <div className="grid2" style={{ marginTop: 8 }}>
-        <div><label>시작일</label><input type="date" value={batchFrom}
-          onChange={e => setBatchFrom(e.target.value)} /></div>
-        <div><label>종료일</label><input type="date" min={batchFrom} value={batchTo}
-          onChange={e => setBatchTo(e.target.value)} /></div>
-      </div>
-      {!batchValid && <p className="err">종료일은 시작일보다 빠를 수 없어요</p>}
-      <div style={{ marginTop: 8 }}>
-        {batchOptions.map(([key, label, hint]) =>
-          <label key={key} style={{ display: "flex", gap: 8, alignItems: "center",
-            margin: "6px 0", fontSize: 14, color: "inherit" }}>
-            <input type="checkbox" style={{ width: "auto" }} checked={!!batchTypes[key]}
-              onChange={e => setBatchTypes({ ...batchTypes, [key]: e.target.checked })} />
-            <span style={{ flex: 1 }}>{label} <span className="muted">({hint})</span></span>
-            <b>{batchCounts[key as keyof typeof batchCounts]}건</b>
-          </label>)}
-      </div>
-      {batchValid && batchPendingTotal > 0 &&
-        <p className="muted">이 기간에 아직 결재 안 끝난 건이 {batchPendingTotal}건 있어요
-          (휴가·출장 {batchPending.requests} · 초과근무 {batchPending.overtime} ·
-          운영일지 {batchPending.operation} · 출근부·근무상황부 {batchPending.documents}).
-          그 건들은 이번 뽑기에서 빠져요.</p>}
-      {batchValid && batchTotal === 0 &&
-        <p className="muted">이 기간에 뽑을 승인완료 서류가 없어요</p>}
-      <div className="row" style={{ marginTop: 8 }}>
-        <button className="primary" disabled={!batchValid || batchTotal === 0 || batchBusy}
-          onClick={printBatch}>
-          {batchBusy ? "모으는 중…" : `승인완료 ${batchTotal}건 한 번에 인쇄·PDF`}</button>
-      </div>
-      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.
-        종이가 많이 나올 수 있으니 미리보기에서 장수를 먼저 확인해주세요.</p>
-    </div>
-
     <div className="card"><h3>휴가·출장 승인 대기 ({pending.length}건)</h3>
       {pending.length === 0 && <p className="muted">승인 대기 중인 신청이 없어요</p>}
     </div>
@@ -509,5 +466,51 @@ export default function Approvals({ requests, employees, me, settings, perm,
           <p className="muted">승인·확인 취소는 최종 결재자(원장) 또는 대리 관리자만 할 수 있어요</p>}
       </>}
     </div>
+
+    {canProxy && <>
+    <div className="card">
+      <h3>기간 정해서 한 번에 뽑기</h3>
+      <p className="muted">한 달치 결재가 다 끝나면 기간을 정해서 모든 선생님 승인완료 서류를
+        한 번에 인쇄·PDF로 뽑을 수 있어요. 신청서 → 초과근무 → 운영일지 → 출근부·근무상황부
+        순서로 나오고, 가로 양식(운영일지·출근부)은 자동으로 가로로 나와요.
+        승인 대기·반려 건은 빠지고, 초과근무는 확인완료된 선생님·월만 들어가요
+        (그 달에 아직 확인 안 된 줄이 있으면 그 줄은 확인 도장 없이 나와요).</p>
+      <div className="row">
+        <button onClick={() => { const r = monthRange(0); setBatchFrom(r.from); setBatchTo(r.to); }}>이번 달</button>
+        <button onClick={() => { const r = monthRange(-1); setBatchFrom(r.from); setBatchTo(r.to); }}>지난달</button>
+      </div>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <div><label>시작일</label><input type="date" value={batchFrom}
+          onChange={e => setBatchFrom(e.target.value)} /></div>
+        <div><label>종료일</label><input type="date" min={batchFrom} value={batchTo}
+          onChange={e => setBatchTo(e.target.value)} /></div>
+      </div>
+      {!batchValid && <p className="err">종료일은 시작일보다 빠를 수 없어요</p>}
+      <div style={{ marginTop: 8 }}>
+        {batchOptions.map(([key, label, hint]) =>
+          <label key={key} style={{ display: "flex", gap: 8, alignItems: "center",
+            margin: "6px 0", fontSize: 14, color: "inherit" }}>
+            <input type="checkbox" style={{ width: "auto" }} checked={!!batchTypes[key]}
+              onChange={e => setBatchTypes({ ...batchTypes, [key]: e.target.checked })} />
+            <span style={{ flex: 1 }}>{label} <span className="muted">({hint})</span></span>
+            <b>{batchCounts[key as keyof typeof batchCounts]}건</b>
+          </label>)}
+      </div>
+      {batchValid && batchPendingTotal > 0 &&
+        <p className="muted">이 기간에 아직 결재 안 끝난 건이 {batchPendingTotal}건 있어요
+          (휴가·출장 {batchPending.requests} · 초과근무 {batchPending.overtime} ·
+          운영일지 {batchPending.operation} · 출근부·근무상황부 {batchPending.documents}).
+          그 건들은 이번 뽑기에서 빠져요.</p>}
+      {batchValid && batchTotal === 0 &&
+        <p className="muted">이 기간에 뽑을 승인완료 서류가 없어요</p>}
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="primary" disabled={!batchValid || batchTotal === 0 || batchBusy}
+          onClick={printBatch}>
+          {batchBusy ? "모으는 중…" : `승인완료 ${batchTotal}건 한 번에 인쇄·PDF`}</button>
+      </div>
+      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.
+        종이가 많이 나올 수 있으니 미리보기에서 장수를 먼저 확인해주세요.</p>
+    </div>
+    </>}
   </div>;
 }
