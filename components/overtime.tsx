@@ -1,0 +1,371 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { Employee, todayStr, weekday } from "@/lib/logic";
+import { Stamp } from "@/components/print";
+
+// 초과근무 계획 및 내역서 (Lee가 준 양식 그대로)
+// 한 날짜가 계획/내역 두 줄: 계획 줄은 인정시간 칸이 사선, 내역 줄은 계획 칸이 사선.
+// 일자·요일·출근시간·실적(인정)시간·검토(사무원)·확인(원장)·비고는 두 줄 병합.
+export interface OvertimeEntry {
+  clockIn?: string;        // 출근시간
+  planStart?: string;      // 계획 시간~
+  planEnd?: string;        // 계획 ~시간
+  planContent?: string;    // 계획 줄 근무내용
+  recogStart?: string;     // 인정시간 시간~
+  recogEnd?: string;       // 인정시간 ~시간
+  content?: string;        // 내역 줄 근무내용
+  actualHours?: string;    // 실적(인정)시간 (비우면 인정시간으로 자동 계산)
+  reviewed?: boolean;      // 검토(사무원) 도장
+  confirmed?: boolean;     // 확인(원장) 도장
+  note?: string;           // 비고
+}
+export type OvertimeData = { entries: Record<string, OvertimeEntry> };
+
+const EMPTY: OvertimeData = { entries: {} };
+const MIGRATION_MSG =
+  "초과근무 저장 표가 아직 없어요. Supabase SQL Editor에서 migration.sql을 다시 실행하면 작성·저장이 돼요. 지금은 빈 양식만 보여줍니다.";
+
+export function daysOfMonth(month: string): string[] {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return Array.from({ length: last }, (_, i) =>
+    `${month}-${String(i + 1).padStart(2, "0")}`);
+}
+function hoursBetween(start?: string, end?: string): number | null {
+  if (!start || !end) return null;
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  if ([sh, sm, eh, em].some(Number.isNaN)) return null;
+  let mins = eh * 60 + em - (sh * 60 + sm);
+  if (mins < 0) mins += 24 * 60; // 자정 넘김
+  return Math.round((mins / 60) * 100) / 100;
+}
+export function actualHoursOf(e?: OvertimeEntry): number | null {
+  if (!e) return null;
+  if (e.actualHours !== undefined && e.actualHours !== "" && e.actualHours !== null) {
+    const v = Number(e.actualHours);
+    return Number.isNaN(v) ? null : v;
+  }
+  return hoursBetween(e.recogStart, e.recogEnd);
+}
+const fmtHours = (v: number | null) =>
+  v === null ? "" : String(Math.round(v * 100) / 100);
+export function totalActualHours(data: OvertimeData): number {
+  return Math.round(Object.values(data.entries || {})
+    .reduce((s, e) => s + (actualHoursOf(e) || 0), 0) * 100) / 100;
+}
+const hasContent = (e?: OvertimeEntry) => !!e && Object.values(e)
+  .some(v => v !== undefined && v !== "" && v !== false && v !== null);
+const positionLabel = (emp?: Employee | null) =>
+  !emp ? "" : emp.position === "보육교사" ? "교사" : emp.position;
+
+export function OvertimePrint({ month, employee, data, reviewer, approver, onReviewToggle }: any) {
+  const [y, m] = month.split("-").map(Number);
+  const days = daysOfMonth(month);
+  const entries: Record<string, OvertimeEntry> = data?.entries || {};
+  return <div className="form-page overtime-print">
+    <style>{`@media print { @page { size: A4 portrait; margin: 0; } }`}</style>
+    <h1 className="overtime-title">
+      {y}년 {m}월　초과근무 계획 및 내역서 [{positionLabel(employee)} {employee?.name || ""}]
+    </h1>
+    <table className="sheet overtime-table">
+      <colgroup>
+        <col style={{ width: "4.8%" }} /><col style={{ width: "6.2%" }} />
+        <col style={{ width: "5.2%" }} /><col style={{ width: "6.8%" }} />
+        <col style={{ width: "7.2%" }} /><col style={{ width: "7.2%" }} />
+        <col style={{ width: "7.2%" }} /><col style={{ width: "7.2%" }} />
+        <col style={{ width: "21.5%" }} /><col style={{ width: "6%" }} />
+        <col style={{ width: "7%" }} /><col style={{ width: "7%" }} />
+        <col style={{ width: "6.7%" }} />
+      </colgroup>
+      <thead>
+        <tr>
+          <th rowSpan={2}>구분</th><th rowSpan={2}>일자</th><th rowSpan={2}>요일</th>
+          <th rowSpan={2}>출근<br />시간</th>
+          <th colSpan={2}>계획</th><th colSpan={2}>인정시간</th>
+          <th rowSpan={2}>근무내용</th>
+          <th rowSpan={2} className="overtime-head-small">실적<br />(인정)<br />시간</th>
+          <th rowSpan={2}>검토<br /><span className="overtime-head-sub">(사무원)</span></th>
+          <th rowSpan={2}>확인<br /><span className="overtime-head-sub">(원장)</span></th>
+          <th rowSpan={2}>비고</th>
+        </tr>
+        <tr><th>시간</th><th>시간</th><th>시간</th><th>시간</th></tr>
+      </thead>
+      <tbody>
+        {days.flatMap(d => {
+          const e = entries[d] || {};
+          return [
+            <tr key={`${d}-plan`}>
+              <th className="overtime-kind">계획</th>
+              <td rowSpan={2}>{Number(d.slice(8))}</td>
+              <td rowSpan={2}>{weekday(d)}</td>
+              <td rowSpan={2}>{e.clockIn || ""}</td>
+              <td>{e.planStart || ""}</td><td>{e.planEnd || ""}</td>
+              <td className="overtime-diag"></td><td className="overtime-diag"></td>
+              <td className="l overtime-content">{e.planContent || ""}</td>
+              <td rowSpan={2}>{fmtHours(actualHoursOf(e))}</td>
+              <td rowSpan={2} className="overtime-stamp-cell"
+                style={onReviewToggle ? { cursor: "pointer" } : undefined}
+                title={onReviewToggle ? "눌러서 검토 도장 찍기/지우기" : undefined}
+                onClick={onReviewToggle ? () => onReviewToggle(d) : undefined}>
+                {e.reviewed && reviewer
+                  ? <span className="overtime-stamp"><Stamp emp={reviewer} small /></span> : ""}</td>
+              <td rowSpan={2} className="overtime-stamp-cell">
+                {e.confirmed && approver
+                  ? <span className="overtime-stamp"><Stamp emp={approver} small /></span> : ""}</td>
+              <td rowSpan={2} className="l overtime-content">{e.note || ""}</td>
+            </tr>,
+            <tr key={`${d}-actual`}>
+              <th className="overtime-kind">내역</th>
+              <td className="overtime-diag"></td><td className="overtime-diag"></td>
+              <td>{e.recogStart || ""}</td><td>{e.recogEnd || ""}</td>
+              <td className="l overtime-content">{e.content || ""}</td>
+            </tr>,
+          ];
+        })}
+        <tr className="overtime-total-row">
+          <td colSpan={9} className="overtime-total-label">총 인정시간</td>
+          <td colSpan={2} className="overtime-total-value">{fmtHours(totalActualHours({ entries }))}</td>
+          <td colSpan={2}></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>;
+}
+
+export default function Overtime({ me, employees, canProxy, isFinalApprover,
+  reviewer, approver, setPrint }: any) {
+  const [month, setMonth] = useState(todayStr().slice(0, 7));
+  const [employeeId, setEmployeeId] = useState(me.id);
+  const [data, setData] = useState<OvertimeData>(EMPTY);
+  const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [edit, setEdit] = useState<any>(null);
+
+  // 초과근무 탭에서는 각자 로그인한 사람 것만 뜨고, 지정 관리자(이효숙)만 전체를 본다.
+  // 작성·수정은 본인과 지정 관리자만, 검토 도장은 지정 관리자(Lee),
+  // 확인 도장은 최종 결재자(원장)가 승인관리의 확인 대기 목록에서 찍는다.
+  const canViewAll = canProxy;
+  const employee: Employee = employees.find((e: Employee) => e.id === employeeId) || me;
+  const editable = employee.id === me.id || canProxy;
+  const total = useMemo(() => totalActualHours(data), [data]);
+  const entryDates = Object.keys(data.entries || {})
+    .filter(d => hasContent(data.entries[d])).sort();
+
+  async function load(m = month, empId = employeeId) {
+    setLoading(true);
+    const { data: row, error } = await supabase.from("overtime_months")
+      .select("data").eq("employee_id", empId).eq("month", m).maybeSingle();
+    if (error) { setData(EMPTY); setMsg(MIGRATION_MSG); }
+    else {
+      setData(row?.data?.entries ? row.data : EMPTY);
+      setMsg("");
+    }
+    setLoading(false);
+  }
+  useEffect(() => { load(month, employeeId); /* eslint-disable-next-line */ }, [month, employeeId]);
+
+  async function save(next: OvertimeData, okMsg = "저장했어요") {
+    const { error } = await supabase.from("overtime_months").upsert(
+      { employee_id: employee.id, month, data: next, updated_at: new Date().toISOString() },
+      { onConflict: "employee_id,month" });
+    if (error) { setMsg(`저장하지 못했어요. ${MIGRATION_MSG}`); return false; }
+    setData(next); setMsg(okMsg);
+    return true;
+  }
+  // 검토(Lee 도장)는 캡스와 대조하면서 줄마다 하나씩 클릭해 찍는다
+  async function toggleReviewed(date: string) {
+    if (!canProxy) return;
+    const entry = data.entries[date];
+    if (!hasContent(entry)) {
+      setMsg("내역이 적힌 줄만 검토 도장을 찍을 수 있어요");
+      return;
+    }
+    if (entry.confirmed && entry.reviewed) {
+      setMsg("원장 확인이 끝난 줄은 검토 도장을 지울 수 없어요");
+      return;
+    }
+    const next: OvertimeData = { entries: { ...data.entries,
+      [date]: { ...entry, reviewed: !entry.reviewed } } };
+    await save(next, entry.reviewed
+      ? `${date} 검토 도장을 지웠어요` : `${date} 검토 도장을 찍었어요`);
+  }
+  const shiftMonth = (n: number) => {
+    const [y, m] = month.split("-").map(Number);
+    setMonth(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7));
+  };
+  function openEdit(date: string) {
+    setEdit({ date, ...(data.entries[date] || {}) });
+  }
+  async function saveEdit() {
+    const { date, ...entry } = edit;
+    // 원장이 다른 직원 것을 확인만 하는 경우: 확인 도장만 서버 함수로 바꾼다
+    if (!editable && isFinalApprover) {
+      const { error } = await supabase.rpc("set_overtime_confirmed", {
+        p_employee_id: employee.id, p_month: month, p_date: date,
+        p_confirmed: !!entry.confirmed });
+      if (error) { setMsg(`확인 도장을 저장하지 못했어요. ${MIGRATION_MSG}`); return; }
+      setEdit(null); setMsg("확인 도장을 저장했어요"); load();
+      return;
+    }
+    const next: OvertimeData = { entries: { ...data.entries } };
+    const clean: OvertimeEntry = { ...entry };
+    if (hasContent(clean)) next.entries[date] = clean;
+    else delete next.entries[date];
+    if (await save(next)) setEdit(null);
+  }
+  async function deleteEdit() {
+    if (!confirm(`${edit.date} 초과근무 내역을 지울까요?`)) return;
+    const next: OvertimeData = { entries: { ...data.entries } };
+    delete next.entries[edit.date];
+    if (await save(next)) setEdit(null);
+  }
+  const set = (k: string, v: any) => setEdit({ ...edit, [k]: v });
+  const timeRange = (a?: string, b?: string) =>
+    a || b ? `${a || ""}~${b || ""}` : "-";
+
+  return <div>
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>초과근무 계획 및 내역서</h3>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <button onClick={() => shiftMonth(-1)}>← 지난 달</button>
+        <b style={{ fontSize: 17 }}>{month.slice(0, 4)}년 {Number(month.slice(5, 7))}월</b>
+        <button onClick={() => shiftMonth(1)}>다음 달 →</button>
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <input type="month" style={{ width: 170 }} value={month}
+          onChange={e => e.target.value && setMonth(e.target.value)} />
+        {month !== todayStr().slice(0, 7) &&
+          <button onClick={() => setMonth(todayStr().slice(0, 7))}>이번 달로</button>}
+        {canViewAll && <select style={{ width: 210 }} value={employee.id}
+          onChange={e => setEmployeeId(e.target.value)}>
+          {employees.map((e: Employee) =>
+            <option key={e.id} value={e.id}>{e.name} {e.position}{e.id === me.id ? " (나)" : ""}</option>)}
+        </select>}
+        <button onClick={() => setPrint(
+          <OvertimePrint month={month} employee={employee} data={data}
+            reviewer={reviewer} approver={approver} />)}>A4 인쇄·PDF</button>
+      </div>
+      <p className="muted">
+        <b>{employee.name}</b> {employee.position} · 총 인정시간 <b>{fmtHours(total)}시간</b>
+        {employee.id !== me.id && editable ? " · 대신 작성 중이에요" : ""}
+      </p>
+      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
+      {msg && <p className="muted">{msg}</p>}
+      {editable && <button className="primary" onClick={() => {
+        const today = todayStr();
+        openEdit(today.startsWith(month) ? today : `${month}-01`);
+      }}>+ 초과근무 추가</button>}
+    </div>
+
+    <div className="card">
+      {loading ? <p className="muted">불러오는 중…</p>
+        : entryDates.length === 0
+          ? <p className="muted">이 달 초과근무 내역이 없어요.
+              {editable ? " ‘+ 초과근무 추가’를 눌러 날짜별로 적어주세요." : ""}</p>
+          : entryDates.map(d => {
+            const e = data.entries[d];
+            return <div key={d} className="overtime-entry">
+              <button className="overtime-entry-open" onClick={() => openEdit(d)}>
+                <span className="overtime-entry-date">
+                  <b>{Number(d.slice(8))}일 ({weekday(d)})</b>
+                  {e.clockIn && <span className="muted"> 출근 {e.clockIn}</span>}
+                </span>
+                <span className="overtime-entry-main">
+                  계획 {timeRange(e.planStart, e.planEnd)}
+                  {" · "}인정 {timeRange(e.recogStart, e.recogEnd)}
+                  {actualHoursOf(e) !== null && <> · 실적 <b>{fmtHours(actualHoursOf(e))}시간</b></>}
+                  {(e.content || e.planContent) &&
+                    <span className="muted"> · {e.content || e.planContent}</span>}
+                </span>
+                <span className="overtime-entry-badges">
+                  {e.reviewed && <span className="chip c-present">검토</span>}
+                  {e.confirmed && <span className="chip c-annual">확인</span>}
+                </span>
+              </button>
+              {canProxy && <button
+                className={e.reviewed ? "overtime-review-btn sel" : "overtime-review-btn"}
+                disabled={!!(e.reviewed && e.confirmed)}
+                title="캡스와 대조한 줄만 눌러서 검토 도장을 찍어요"
+                onClick={() => toggleReviewed(d)}>
+                {e.reviewed ? "검토 완료" : "검토 도장"}</button>}
+            </div>;
+          })}
+    </div>
+
+    <div className="card">
+      <h4 style={{ marginTop: 0 }}>양식 미리보기</h4>
+      <p className="muted">{canProxy
+        ? "캡스와 대조하면서 줄마다 검토 칸을 누르면 검토 도장이 찍혀요. 다시 누르면 지워져요."
+        : "인쇄 양식 그대로예요. 검토는 지정 관리자, 확인은 원장님이 해요."}</p>
+      <div className="scrollx overtime-preview">
+        <OvertimePrint month={month} employee={employee} data={data}
+          reviewer={reviewer} approver={approver}
+          onReviewToggle={canProxy ? toggleReviewed : undefined} />
+      </div>
+    </div>
+
+    {edit && <div className="modal"><div>
+      <h3>{employee.name}님 초과근무 {edit.date} ({weekday(edit.date)})</h3>
+      <label>날짜</label>
+      <input type="date" value={edit.date} min={`${month}-01`}
+        max={daysOfMonth(month).slice(-1)[0]} disabled={!editable}
+        onChange={e => e.target.value && setEdit(
+          { date: e.target.value, ...(data.entries[e.target.value] || {}) })} />
+      <label>출근시간</label>
+      <input type="time" value={edit.clockIn || ""} disabled={!editable}
+        onChange={e => set("clockIn", e.target.value)} />
+      <div className="grid2">
+        <div><label>계획 시작 시간</label>
+          <input type="time" value={edit.planStart || ""} disabled={!editable}
+            onChange={e => set("planStart", e.target.value)} /></div>
+        <div><label>계획 종료 시간</label>
+          <input type="time" value={edit.planEnd || ""} disabled={!editable}
+            onChange={e => set("planEnd", e.target.value)} /></div>
+      </div>
+      <label>계획 근무내용</label>
+      <input value={edit.planContent || ""} disabled={!editable}
+        onChange={e => set("planContent", e.target.value)} />
+      <div className="grid2">
+        <div><label>인정 시작 시간</label>
+          <input type="time" value={edit.recogStart || ""} disabled={!editable}
+            onChange={e => set("recogStart", e.target.value)} /></div>
+        <div><label>인정 종료 시간</label>
+          <input type="time" value={edit.recogEnd || ""} disabled={!editable}
+            onChange={e => set("recogEnd", e.target.value)} /></div>
+      </div>
+      <label>내역 근무내용</label>
+      <input value={edit.content || ""} disabled={!editable}
+        onChange={e => set("content", e.target.value)} />
+      <div className="grid2">
+        <div><label>실적(인정)시간 (시간)</label>
+          <input type="number" step="0.25" min="0" value={edit.actualHours ?? ""}
+            disabled={!editable}
+            placeholder={fmtHours(hoursBetween(edit.recogStart, edit.recogEnd)) || "자동 계산"}
+            onChange={e => set("actualHours", e.target.value)} />
+          <p className="muted">비우면 인정시간으로 자동 계산해요</p></div>
+        <div><label>비고</label>
+          <input value={edit.note || ""} disabled={!editable}
+            onChange={e => set("note", e.target.value)} /></div>
+      </div>
+      <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input type="checkbox" style={{ width: "auto" }} checked={!!edit.reviewed}
+          disabled={!canProxy}
+          onChange={e => set("reviewed", e.target.checked)} />
+        검토 (사무원 도장){canProxy ? "" : " — 지정 관리자만 찍을 수 있어요"}</label>
+      <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input type="checkbox" style={{ width: "auto" }} checked={!!edit.confirmed}
+          disabled={!isFinalApprover}
+          onChange={e => set("confirmed", e.target.checked)} />
+        확인 (원장 도장){isFinalApprover ? "" : " — 최종 결재자만 찍을 수 있어요"}</label>
+      <div className="row" style={{ marginTop: 12 }}>
+        {(editable || isFinalApprover) &&
+          <button className="primary" onClick={saveEdit}>저장</button>}
+        {editable && data.entries[edit.date] &&
+          <button onClick={deleteEdit}>이 날짜 지우기</button>}
+        <button onClick={() => setEdit(null)}>닫기</button>
+      </div>
+    </div></div>}
+  </div>;
+}

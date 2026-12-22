@@ -759,3 +759,85 @@ create policy trip_evidence_insert on storage.objects for insert to authenticate
 drop policy if exists trip_evidence_delete on storage.objects;
 create policy trip_evidence_delete on storage.objects for delete to authenticated
   using (bucket_id = 'trip-evidence' and public.can_write_trip_evidence(name));
+
+-- 초과근무 계획 및 내역서: 직원별·월별 한 행, 날짜별 내역은 data.entries(jsonb)
+create table if not exists public.overtime_months (
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  month text not null check (month ~ '^\d{4}-\d{2}$'),
+  data jsonb not null default '{"entries":{}}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (employee_id, month)
+);
+alter table public.overtime_months enable row level security;
+-- 조회: 본인·지정 관리자(검토 사무원)·최종 결재자(확인 원장)만
+drop policy if exists overtime_select on public.overtime_months;
+create policy overtime_select on public.overtime_months for select to authenticated
+  using (employee_id = public.my_employee_id() or public.is_admin_manager()
+    or public.is_final_approver());
+-- 작성·수정·삭제: 본인과 지정 관리자(대리 작성)만. 원장 확인 도장은 아래 함수로만.
+drop policy if exists overtime_write on public.overtime_months;
+create policy overtime_write on public.overtime_months for all to authenticated
+  using (employee_id = public.my_employee_id() or public.is_admin_manager())
+  with check (employee_id = public.my_employee_id() or public.is_admin_manager());
+
+-- 확인(원장) 도장: 최종 결재자만, 해당 날짜의 confirmed 값만 바꾼다
+create or replace function public.set_overtime_confirmed(
+  p_employee_id uuid, p_month text, p_date text, p_confirmed boolean)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_data jsonb;
+  v_entries jsonb;
+  v_entry jsonb;
+begin
+  if not public.is_final_approver() then
+    raise exception '확인 도장은 최종 결재자만 찍을 수 있어요';
+  end if;
+  if p_date !~ '^\d{4}-\d{2}-\d{2}$' or left(p_date, 7) <> p_month then
+    raise exception '날짜가 올바르지 않아요';
+  end if;
+  select data into v_data from public.overtime_months
+   where employee_id = p_employee_id and month = p_month;
+  v_entries := coalesce(v_data -> 'entries', '{}'::jsonb);
+  v_entry := coalesce(v_entries -> p_date, '{}'::jsonb);
+  v_entry := jsonb_set(v_entry, '{confirmed}', to_jsonb(p_confirmed), true);
+  v_entries := jsonb_set(v_entries, array[p_date], v_entry, true);
+  insert into public.overtime_months (employee_id, month, data)
+  values (p_employee_id, p_month, jsonb_build_object('entries', v_entries))
+  on conflict (employee_id, month) do update
+    set data = excluded.data, updated_at = now();
+end $$;
+grant execute on function public.set_overtime_confirmed(uuid, text, text, boolean) to authenticated;
+
+-- 초과근무 최종 확인(원장 도장)은 한 번에 전체: 검토(Lee)가 끝난 줄만 모두 확인 처리
+create or replace function public.set_overtime_confirmed_all(
+  p_employee_id uuid, p_month text)
+returns integer language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_entries jsonb;
+  v_key text;
+  v_entry jsonb;
+  v_count integer := 0;
+begin
+  if not public.is_final_approver() then
+    raise exception '최종 확인 도장은 최종 결재자만 찍을 수 있어요';
+  end if;
+  select coalesce(data -> 'entries', '{}'::jsonb) into v_entries
+    from public.overtime_months
+   where employee_id = p_employee_id and month = p_month;
+  if v_entries is null then
+    raise exception '초과근무 내역이 없어요';
+  end if;
+  for v_key, v_entry in select * from jsonb_each(v_entries) loop
+    if coalesce((v_entry ->> 'reviewed')::boolean, false)
+       and not coalesce((v_entry ->> 'confirmed')::boolean, false) then
+      v_entries := jsonb_set(v_entries, array[v_key],
+        jsonb_set(v_entry, '{confirmed}', 'true'::jsonb, true), true);
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  update public.overtime_months
+     set data = jsonb_build_object('entries', v_entries), updated_at = now()
+   where employee_id = p_employee_id and month = p_month;
+  return v_count;
+end $$;
+grant execute on function public.set_overtime_confirmed_all(uuid, text) to authenticated;

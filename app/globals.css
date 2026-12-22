@@ -405,3 +405,67 @@ table.monthly-table td.ms-official, .ms-legend-item.ms-official { background: #e
 .ledger-chip-del { border: none; background: transparent; color: #9c3a3a; font-weight: 800;
   padding: 0 1px 0 5px; min-height: 0; font-size: 13px; line-height: 1; cursor: pointer; }
 @media print { .ledger-chip-del, .ledger-manual-form { display: none !important; } }
+
+/* 초과근무 계획 및 내역서: 하단 탭 6개라 글씨를 살짝 줄인다 */
+nav.bottom button { font-size: 12.5px; padding: 12px 1px; white-space: nowrap; }
+/* 화면 목록: 날짜별 한 줄 카드 */
+button.overtime-entry { display: flex; width: 100%; align-items: center; gap: 10px;
+  text-align: left; background: #fdf6e7 !important; border: 1px solid #ecdcbd;
+  border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; min-height: 52px; }
+.overtime-entry-date { flex: none; min-width: 92px; }
+.overtime-entry-main { flex: 1; min-width: 0; font-size: 14px; line-height: 1.45; }
+.overtime-entry-badges { flex: none; display: flex; gap: 4px; }
+/* 인쇄 양식: Lee가 준 양식 그대로 A4 세로 한 장, 머리글 연노랑, 흰 종이 고정.
+   날짜마다 계획/내역 두 줄, 사선 칸은 계획 줄의 인정시간·내역 줄의 계획 칸 */
+.overtime-print { padding: 7mm 8mm 6mm; }
+.overtime-title { text-align: center; font-size: 17px; margin: 2px 0 10px; color: #000;
+  letter-spacing: .02em; white-space: nowrap; }
+table.overtime-table { table-layout: fixed; width: 100%; font-size: 9.5px;
+  background: #fff !important; color: #000 !important; border: 1.5px solid #333; }
+table.overtime-table th, table.overtime-table td {
+  border: 1px solid #333; padding: 1px 2px; line-height: 1.2;
+  white-space: nowrap; overflow: hidden; }
+table.overtime-table thead th { background: #fff2cc !important; color: #000 !important;
+  font-size: 10.5px; padding: 3px 1px; }
+table.overtime-table thead th.overtime-head-small { font-size: 8.5px; line-height: 1.25; }
+.overtime-head-sub { font-size: 8.5px; font-weight: 400; }
+table.overtime-table th.overtime-kind { font-size: 9px; font-weight: 400;
+  background: #fff !important; }
+table.overtime-table td.overtime-content { font-size: 9px; }
+table.overtime-table td.overtime-diag {
+  background: linear-gradient(to top right, transparent calc(50% - .5px),
+    #333 calc(50% - .5px), #333 calc(50% + .5px), transparent calc(50% + .5px)) !important; }
+table.overtime-table td.overtime-stamp-cell { padding: 0; }
+.overtime-stamp { display: inline-flex; align-items: center; justify-content: center;
+  width: 27px; height: 27px; }
+.overtime-stamp .stamp-sm { width: 27px; height: 27px; font-size: 8px;
+  padding: 2px; border-width: 1.2px; }
+table.overtime-table tr.overtime-total-row td { height: 22px; font-size: 11px; }
+table.overtime-table td.overtime-total-label { text-align: right; padding-right: 14px;
+  border-right: 0; }
+table.overtime-table td.overtime-total-value { font-weight: 700; font-size: 12px; }
+@media print {
+  .form-page.overtime-print { height: 100vh; max-height: 100vh; overflow: hidden;
+    padding: 7mm 8mm 6mm; page: overtime-portrait;
+    page-break-inside: avoid; break-inside: avoid; }
+  @page overtime-portrait { size: A4 portrait; margin: 0; }
+  .overtime-print .overtime-title { flex: none; }
+  table.overtime-table { flex: 1 1 auto; min-height: 0; height: 100%; }
+  table.overtime-table thead { display: table-row-group; } /* 머리글 반복 방지 */
+  /* 다크모드/강제 다크에서도 흰 종이·연노랑 머리글 유지 */
+  .overtime-print, table.overtime-table, table.overtime-table td,
+  table.overtime-table th.overtime-kind {
+    background-color: #fff !important; color: #000 !important; }
+  table.overtime-table thead th { background: #fff2cc !important; color: #000 !important; }
+  table.overtime-table td.overtime-diag {
+    background: linear-gradient(to top right, #fff calc(50% - .5px),
+      #333 calc(50% - .5px), #333 calc(50% + .5px), #fff calc(50% + .5px)) !important; }
+}
+/* 초과근무 목록 행: 본문(수정 열기) + 줄마다 검토 도장 버튼 */
+.overtime-entry { display: flex; align-items: stretch; gap: 8px; margin: 0 0 8px; }
+button.overtime-entry-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px;
+  text-align: left; background: #fdf6e7 !important; border: 1px solid #ecdcbd;
+  border-radius: 12px; padding: 10px 12px; min-height: 52px; }
+button.overtime-review-btn { flex: none; min-width: 86px; font-weight: 700; }
+.overtime-preview .form-page { min-width: 780px; }
+@media print { .overtime-preview { overflow: visible; } }

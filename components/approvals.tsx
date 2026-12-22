@@ -3,6 +3,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DOCUMENT_LABEL, TYPE_LABEL, addDays, remainingLeave, requestDocumentLocked, weekday, won } from "@/lib/logic";
 import { AttachmentList } from "@/components/attachments";
+import { actualHoursOf } from "@/components/overtime";
 
 // 승인관리: 승인 대기 휴가·출장 신청, 운영일지 주간 결재,
 // 월별 출근부·근무상황부 월 단위 결재를 한곳에 모아 본다.
@@ -12,7 +13,7 @@ import { AttachmentList } from "@/components/attachments";
 export default function Approvals({ requests, employees, me, settings, perm,
   operationPending, operationError, canViewOperation,
   documentPending, documentError, documentApprovals, onOpenDocument,
-  attachments, attachmentsError,
+  attachments, attachmentsError, overtimePending, overtimeError, onPrintOvertime,
   onDecideRequest, onPrintRequest, onOpenOperation, reload, setMsg }: any) {
   const [busy, setBusy] = useState("");
   const isFinal = settings.final_approver_id === me.id;
@@ -62,6 +63,35 @@ export default function Approvals({ requests, employees, me, settings, perm,
     } finally { setBusy(""); }
   }
 
+  // 초과근무 최종 확인(원장 도장): 검토(Lee)가 끝난 줄들을 직원·월 단위로
+  // 한 번에 전체 확인 칸에 도장 찍는다
+  const overtimeGroups = Object.values((overtimePending || []).reduce(
+    (acc: Record<string, any>, item: any) => {
+      const k = `${item.employee_id}:${item.month}`;
+      (acc[k] = acc[k] || { employee_id: item.employee_id, month: item.month,
+        data: item.data, items: [] }).items.push(item);
+      return acc;
+    }, {})) as any[];
+  async function confirmOvertimeAll(group: any) {
+    const emp = empOf(group.employee_id);
+    const [y, m] = group.month.split("-").map(Number);
+    if (!confirm(`${emp?.name || ""}님 ${y}년 ${m}월 초과근무 ${group.items.length}줄을 한 번에 전체 확인(원장 도장)할까요?`)) return;
+    const key = `overtime:${group.employee_id}:${group.month}`;
+    setBusy(key);
+    try {
+      const { error } = await supabase.rpc("set_overtime_confirmed_all", {
+        p_employee_id: group.employee_id, p_month: group.month });
+      if (error) {
+        setMsg(/set_overtime_confirmed_all|schema cache|does not exist/i.test(error.message)
+          ? "초과근무 확인을 쓰려면 Supabase SQL Editor에서 migration.sql을 다시 실행해주세요"
+          : error.message);
+        return;
+      }
+      setMsg("초과근무 전체 확인 도장을 찍었어요");
+      reload();
+    } finally { setBusy(""); }
+  }
+
   return <div>
     <div className="card">
       <h3>승인관리</h3>
@@ -69,6 +99,7 @@ export default function Approvals({ requests, employees, me, settings, perm,
         <span className="chip c-late">휴가·출장 승인 대기 {pending.length}건</span>
         <span className="chip c-late">운영일지 결재 대기 {operationPending.length}건</span>
         <span className="chip c-late">출근부·근무상황부 결재 대기 {(documentPending || []).length}건</span>
+        <span className="chip c-late">초과근무 확인 대기 {overtimeGroups.length}건</span>
       </div>
       <p className="muted">최종 승인은 최종 결재자(원장)만 할 수 있어요.
         {isFinal ? " 승인·반려 버튼으로 바로 결재해주세요."
@@ -78,6 +109,8 @@ export default function Approvals({ requests, employees, me, settings, perm,
       {documentError && <p className="err">월별 출근부·근무상황부 결재 대기를 불러오지 못했어요.
         Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
       {attachmentsError && <p className="err">출장 증빙서류를 불러오지 못했어요.
+        Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
+      {overtimeError && <p className="err">초과근무 확인 대기를 불러오지 못했어요.
         Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
     </div>
 
@@ -174,6 +207,40 @@ export default function Approvals({ requests, employees, me, settings, perm,
       })}
       {!isFinal && (documentPending || []).length > 0 &&
         <p className="muted">출근부·근무상황부 승인·반려는 최종 결재자(원장)만 할 수 있어요</p>}
+    </div>
+
+    <div className="card"><h3>초과근무 확인 대기 ({overtimeGroups.length}건)</h3>
+      {overtimeGroups.length === 0 && !overtimeError &&
+        <p className="muted">검토가 끝나 확인을 기다리는 초과근무가 없어요</p>}
+      {overtimeGroups.map((group: any) => {
+        const emp = empOf(group.employee_id);
+        const [y, m] = group.month.split("-").map(Number);
+        const key = `overtime:${group.employee_id}:${group.month}`;
+        const range = (a: string, b: string) => a || b ? `${a || ""}~${b || ""}` : "-";
+        return <div key={key} style={{ borderTop: "1px solid #f3e8d2", padding: "10px 0" }}>
+          <b>{emp?.name || "직원"}</b> <span className="muted">{emp?.position}</span>
+          {" "}{y}년 {m}월 초과근무 {group.items.length}줄
+          {" "}<span className="chip c-present">검토 완료</span>
+          {" "}<span className="chip c-late">확인 대기</span>
+          {group.items.map((item: any) => {
+            const e = item.entry || {};
+            const hours = actualHoursOf(e);
+            return <div key={item.date} className="muted">
+              {item.date} ({weekday(item.date)}) · 계획 {range(e.planStart, e.planEnd)}
+              {" "}· 인정 {range(e.recogStart, e.recogEnd)}
+              {hours !== null ? ` · 실적 ${hours}시간` : ""}
+              {(e.content || e.planContent) ? ` · ${e.content || e.planContent}` : ""}
+            </div>;
+          })}
+          <div className="row" style={{ marginTop: 8 }}>
+            <button onClick={() => onPrintOvertime(group.items[0])}>내역서 인쇄·PDF</button>
+            {isFinal && <button className="primary" disabled={busy === key}
+              onClick={() => confirmOvertimeAll(group)}>한 번에 전체 확인 (원장 도장)</button>}
+          </div>
+        </div>;
+      })}
+      {!isFinal && overtimeGroups.length > 0 &&
+        <p className="muted">초과근무 최종 확인 도장은 최종 결재자(원장)만 찍을 수 있어요</p>}
     </div>
   </div>;
 }

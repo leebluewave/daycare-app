@@ -10,6 +10,7 @@ import Operation from "@/components/operation";
 import Schedule from "@/components/schedule";
 import LeaveLedger from "@/components/leave-ledger";
 import Approvals from "@/components/approvals";
+import Overtime, { OvertimePrint } from "@/components/overtime";
 import DocumentApprovalBar from "@/components/document-approval";
 import { AttachmentList, EVIDENCE_ACCEPT, EVIDENCE_BUCKET, EVIDENCE_NOTICE,
   checkEvidenceFiles, fmtBytes, uploadEvidence } from "@/components/attachments";
@@ -59,6 +60,8 @@ export default function Home() {
   const [operationWeek, setOperationWeek] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<RequestAttachment[]>([]);
   const [attachmentsError, setAttachmentsError] = useState(false);
+  const [overtimeRows, setOvertimeRows] = useState<any[]>([]);
+  const [overtimeError, setOvertimeError] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -68,7 +71,7 @@ export default function Home() {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) setLoadError(`로그인 정보를 확인하지 못했어요: ${authError.message}`);
       setUser(user); if (!user) { setLoading(false); return; }
-      const [emp, set, req, att, du, pr, op, doc, ev] = await Promise.all([
+      const [emp, set, req, att, du, pr, op, doc, ev, ot] = await Promise.all([
         supabase.from("employees").select("*").eq("active", true).order("created_at"),
         supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
         supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
@@ -87,6 +90,10 @@ export default function Home() {
         // 출장 증빙서류 목록. migration 재실행 전이면 표가 없어 오류가 나는데,
         // 그때는 첨부 안내만 띄우고 나머지는 정상 동작하게 한다.
         supabase.from("request_attachments").select("*").order("created_at"),
+        // 초과근무 확인 대기 (승인관리용). migration 재실행 전이면 표가 없어
+        // 오류가 나는데, 그때는 승인관리·초과근무 화면에만 안내를 띄운다.
+        supabase.from("overtime_months").select("employee_id,month,data,updated_at")
+          .order("month"),
       ]);
       setOperationPending(op.error ? [] : (op.data || []));
       setOperationPendingError(!!op.error);
@@ -94,6 +101,8 @@ export default function Home() {
       setDocumentApprovalError(!!doc.error);
       setAttachments(ev.error ? [] : ((ev.data || []) as RequestAttachment[]));
       setAttachmentsError(!!ev.error);
+      setOvertimeRows(ot.error ? [] : (ot.data || []));
+      setOvertimeError(!!ot.error);
       const errors = [emp, set, req, att, du, pr]
         .map(r => r.error?.message).filter(Boolean) as string[];
       if (!set.data) {
@@ -142,8 +151,17 @@ export default function Home() {
   const isFinalApprover = settings.final_approver_id === me.id;
   const canSeeApprovals = canProxy || isFinalApprover || !!perm.approvals;
   const documentPending = documentApprovals.filter(d => d.status === "pending");
+  // 초과근무 흐름: 작성 → 검토(Lee 도장) → 확인(원장 도장). 검토 끝난 것만 확인 대기다.
+  const overtimePending = overtimeRows.flatMap((row: any) =>
+    Object.entries(row.data?.entries || {})
+      .filter(([, e]: any) => e?.reviewed && !e?.confirmed)
+      .map(([date, entry]: any) => ({ employee_id: row.employee_id,
+        month: row.month, date, entry, data: row.data })))
+    .sort((a: any, b: any) => a.date.localeCompare(b.date));
+  const overtimePendingGroups = new Set(
+    overtimePending.map((i: any) => `${i.employee_id}:${i.month}`)).size;
   const pendingCount = requests.filter(r => r.status === "pending").length
-    + operationPending.length + documentPending.length;
+    + operationPending.length + documentPending.length + overtimePendingGroups;
   // 인쇄 결재 칸: 승인 완료일 때만 원장 도장 (승인한 사람 도장 우선)
   const docApprovalPrint = (docType: "monthly_attendance" | "work_log", m: string) => {
     const row = findDocumentApproval(documentApprovals, docType, m);
@@ -411,6 +429,10 @@ export default function Home() {
           onOpenDocument={(docType: string, m: string) => {
             setMonth(m); setTab(docType === "work_log" ? "worklog" : "monthly"); }}
           attachments={attachments} attachmentsError={attachmentsError}
+          overtimePending={overtimePending} overtimeError={overtimeError}
+          onPrintOvertime={(item: any) => setPrintNode(
+            <OvertimePrint month={item.month} employee={empOf(item.employee_id)}
+              data={item.data} reviewer={manager} approver={approver} />)}
           onDecideRequest={decide} onPrintRequest={printRequest}
           onOpenOperation={(w: string) => { setOperationWeek(w); setTab("operation"); }}
           reload={load} setMsg={setMsg} />
@@ -449,6 +471,10 @@ export default function Home() {
       ? <Admin employees={employees} settings={settings} requests={requests} reload={load} me={me} />
       : <div className="card">관리자 권한이 없어요</div>)}
 
+    {tab === "overtime" && <Overtime me={me} employees={employees} canProxy={canProxy}
+      isFinalApprover={isFinalApprover} reviewer={manager} approver={approver}
+      setPrint={setPrintNode} />}
+
     {tab === "schedule" && <Schedule canEdit={!!perm.staff} setPrint={setPrintNode} />}
     {tab === "ledger" && (perm.staff || perm.worklog
       ? <LeaveLedger employees={employees} requests={requests} settings={settings} canEdit={canProxy} setPrint={setPrintNode} reload={load} />
@@ -457,7 +483,7 @@ export default function Home() {
     {tab === "mine" && <Mine me={me} priv={priv} reload={load} setMsg={setMsg} />}
 
     <nav className="bottom">
-      {[["today","오늘 출근"],["requests","휴가·출장"],["operation","운영일지"],["worklog","근무상황부"],["admin","관리자"]]
+      {[["today","오늘 출근"],["requests","휴가·출장"],["operation","운영일지"],["worklog","근무상황부"],["overtime","초과근무"],["admin","관리자"]]
         .map(([k,label])=><button key={k} className={tab===k?"sel":""}
           onClick={()=>{ if (k==="operation") setOperationWeek(null); setTab(k); }}>{label}</button>)}
     </nav>
