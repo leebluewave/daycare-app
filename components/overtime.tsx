@@ -76,6 +76,24 @@ function snapEntryTimes<T extends OvertimeEntry>(entry: T): T {
   for (const k of TIME_FIELDS) if (next[k]) next[k] = snapTime(next[k]);
   return next;
 }
+// 도장은 완전 끝났을 때 찍는 것 (Lee 동의): 내용이 바뀌면 검토·확인 도장을 자동으로 지운다.
+// 시간 절사(00/30분)·실적시간 절사처럼 저장할 때 맞춰지는 값은 바뀐 것으로 치지 않는다.
+const CONTENT_FIELDS = ["clockIn", "planStart", "planEnd", "planContent",
+  "recogStart", "recogEnd", "content", "actualHours", "note"] as const;
+function normalizeOvertimeEntry(entry: OvertimeEntry): OvertimeEntry {
+  const next = snapEntryTimes({ ...entry });
+  if (next.actualHours !== undefined && next.actualHours !== "") {
+    const v = Number(next.actualHours);
+    if (!Number.isNaN(v)) next.actualHours = String(floorHalfHour(v));
+  }
+  return next;
+}
+export function overtimeContentChanged(before?: OvertimeEntry, after?: OvertimeEntry): boolean {
+  if (!before || !after) return false;
+  const a = normalizeOvertimeEntry(before);
+  const b = normalizeOvertimeEntry(after);
+  return CONTENT_FIELDS.some(k => String(a[k] ?? "") !== String(b[k] ?? ""));
+}
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
 // 시 선택 + 분 선택(00/30만). 시간을 비우려면 시에서 '없음'을 고른다.
 function TimeField({ value, disabled, onChange }: {
@@ -104,6 +122,13 @@ function TimeField({ value, disabled, onChange }: {
 // 쓴 날짜가 25개를 넘으면 다음 장으로 넘기고, 순번은 이어서 매긴다 (예: 26번부터 둘째 장).
 // 총 인정시간은 마지막 장에만 적는다.
 export const OVERTIME_PRINT_SLOTS = 25;
+// 근무내용이 길면 잘리지 않게 두 줄로 접는다. 길수록 글씨를 조금 줄여 칸 안에 들어가게 한다.
+function WrapText({ text, note }: { text?: string; note?: boolean }) {
+  const value = text || "";
+  const cls = ["overtime-wrap", note ? "overtime-wrap-note" : "",
+    value.length > 16 ? "overtime-wrap-long" : ""].filter(Boolean).join(" ");
+  return <span className={cls}>{value}</span>;
+}
 export function OvertimePrint({ month, employee, data, reviewer, approver, onReviewToggle }: any) {
   const [y, m] = month.split("-").map(Number);
   const entries: Record<string, OvertimeEntry> = data?.entries || {};
@@ -157,7 +182,7 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
                 <td rowSpan={2}>{e.clockIn || ""}</td>
                 <td>{e.planStart || ""}</td><td>{e.planEnd || ""}</td>
                 <td className="overtime-diag"></td><td className="overtime-diag"></td>
-                <td className="l overtime-content">{e.planContent || ""}</td>
+                <td className="l overtime-content"><WrapText text={e.planContent} /></td>
                 <td rowSpan={2}>{fmtHours(actualHoursOf(e))}</td>
                 <td rowSpan={2} className="overtime-stamp-cell"
                   style={onReviewToggle && d ? { cursor: "pointer" } : undefined}
@@ -168,13 +193,13 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
                 <td rowSpan={2} className="overtime-stamp-cell">
                   {e.confirmed && approver
                     ? <span className="overtime-stamp"><Stamp emp={approver} small /></span> : ""}</td>
-                <td rowSpan={2} className="l overtime-content">{e.note || ""}</td>
+                <td rowSpan={2} className="l overtime-content"><WrapText text={e.note} note /></td>
               </tr>,
               <tr key={`${key}-actual`}>
                 <th className="overtime-kind">내역</th>
                 <td className="overtime-diag"></td><td className="overtime-diag"></td>
                 <td>{e.recogStart || ""}</td><td>{e.recogEnd || ""}</td>
-                <td className="l overtime-content">{e.content || ""}</td>
+                <td className="l overtime-content"><WrapText text={e.content} /></td>
               </tr>,
             ];
           })}
@@ -266,18 +291,25 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
       return;
     }
     const next: OvertimeData = { entries: { ...data.entries } };
-    const clean: OvertimeEntry = snapEntryTimes({ ...entry });
-    // 수동 입력한 실적시간도 30분 단위로 절사해 저장
-    if (clean.actualHours !== undefined && clean.actualHours !== "") {
-      const v = Number(clean.actualHours);
-      if (!Number.isNaN(v)) clean.actualHours = String(floorHalfHour(v));
-    }
+    // 시간·실적시간은 30분 단위로 절사해 저장
+    const clean: OvertimeEntry = normalizeOvertimeEntry({ ...entry });
+    // 도장 찍힌 줄의 내용을 수정하면 검토·확인 도장이 자동으로 지워진다 (Lee 동의).
+    // 같은 저장에서 도장을 다시 체크해도 지워지니, 다 끝난 뒤에 다시 찍어야 한다.
+    const before = data.entries[date];
+    const stampsCleared = !!(before?.reviewed || before?.confirmed)
+      && overtimeContentChanged(before, clean);
+    if (stampsCleared) { clean.reviewed = false; clean.confirmed = false; }
     if (hasContent(clean)) next.entries[date] = clean;
     else delete next.entries[date];
-    if (await save(next)) setEdit(null);
+    const okMsg = stampsCleared
+      ? "저장했어요. 내용이 바뀌어서 검토·확인 도장이 지워졌어요"
+      : "저장했어요";
+    if (await save(next, okMsg)) setEdit(null);
   }
   async function deleteEdit() {
-    if (!confirm(`${edit.date} 초과근무 내역을 지울까요?`)) return;
+    const stamped = edit.reviewed || edit.confirmed;
+    if (!confirm(`${edit.date} 초과근무 내역을 지울까요?${stamped
+      ? " 검토·확인 도장이 찍힌 줄이라 도장도 함께 지워져요." : ""}`)) return;
     const next: OvertimeData = { entries: { ...data.entries } };
     delete next.entries[edit.date];
     if (await save(next)) setEdit(null);
@@ -291,6 +323,11 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
     setEdit({ ...edit, planContent: v, content: v });
   const timeRange = (a?: string, b?: string) =>
     a || b ? `${a || ""}~${b || ""}` : "-";
+  // 수정창에서 내용이 원래와 달라졌으면 도장 체크를 풀어 보여준다 (저장하면 실제로 지워짐)
+  const editOriginal = edit ? data.entries[edit.date] : undefined;
+  const editContentChanged = !!(edit && editOriginal
+    && overtimeContentChanged(editOriginal, edit));
+  const editHadStamp = !!(editOriginal?.reviewed || editOriginal?.confirmed);
 
   return <div>
     <div className="card">
@@ -425,14 +462,19 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
           <input value={edit.note || ""} disabled={!editable}
             onChange={e => set("note", e.target.value)} /></div>
       </div>
+      {editHadStamp && <p className="muted">{editContentChanged
+        ? "내용이 바뀌어서 저장하면 검토·확인 도장이 자동으로 지워져요. 다 끝난 뒤에 다시 찍어주세요."
+        : "도장이 찍힌 줄이에요. 내용을 수정해 저장하면 검토·확인 도장이 자동으로 지워져요."}</p>}
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-        <input type="checkbox" style={{ width: "auto" }} checked={!!edit.reviewed}
-          disabled={!canProxy}
+        <input type="checkbox" style={{ width: "auto" }}
+          checked={!!edit.reviewed && !editContentChanged}
+          disabled={!canProxy || editContentChanged}
           onChange={e => set("reviewed", e.target.checked)} />
         검토 (사무원 도장){canProxy ? "" : " — 지정 관리자만 찍을 수 있어요"}</label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-        <input type="checkbox" style={{ width: "auto" }} checked={!!edit.confirmed}
-          disabled={!(isFinalApprover || canProxy)}
+        <input type="checkbox" style={{ width: "auto" }}
+          checked={!!edit.confirmed && !editContentChanged}
+          disabled={!(isFinalApprover || canProxy) || editContentChanged}
           onChange={e => set("confirmed", e.target.checked)} />
         확인 (원장 도장){(isFinalApprover || canProxy) ? "" : " — 최종 결재자 또는 대리 관리자만 찍을 수 있어요"}</label>
       <div className="row" style={{ marginTop: 12 }}>

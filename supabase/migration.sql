@@ -854,3 +854,37 @@ begin
   return v_count;
 end $$;
 grant execute on function public.set_overtime_confirmed_all(uuid, text) to authenticated;
+
+-- 도장은 완전 끝났을 때: 내용이 바뀐 줄은 검토·확인 도장을 자동으로 지운다 (앱에서도 같은 규칙 적용)
+create or replace function public.clear_overtime_stamps_on_edit()
+returns trigger language plpgsql set search_path = public, extensions as $$
+declare
+  v_key text;
+  v_entry jsonb;
+  v_old jsonb;
+  v_field text;
+  v_changed boolean;
+begin
+  for v_key, v_entry in
+    select * from jsonb_each(coalesce(new.data -> 'entries', '{}'::jsonb)) loop
+    v_old := coalesce(old.data -> 'entries', '{}'::jsonb) -> v_key;
+    if v_old is null then continue; end if;
+    v_changed := false;
+    foreach v_field in array array['clockIn','planStart','planEnd','planContent',
+      'recogStart','recogEnd','content','actualHours','note'] loop
+      if coalesce(v_old ->> v_field, '') <> coalesce(v_entry ->> v_field, '') then
+        v_changed := true; exit;
+      end if;
+    end loop;
+    if v_changed then
+      v_entry := jsonb_set(jsonb_set(v_entry, '{reviewed}', 'false'::jsonb, true),
+        '{confirmed}', 'false'::jsonb, true);
+      new.data := jsonb_set(new.data, array['entries', v_key], v_entry, true);
+    end if;
+  end loop;
+  return new;
+end $$;
+drop trigger if exists overtime_clear_stamps_on_edit on public.overtime_months;
+create trigger overtime_clear_stamps_on_edit
+  before update on public.overtime_months
+  for each row execute function public.clear_overtime_stamps_on_edit();
