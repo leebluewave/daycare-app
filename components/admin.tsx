@@ -5,6 +5,19 @@ import { DEFAULT_CLASS_SIZES, Employee, PERMS, POSITIONS, Settings, adminManager
 
 const blankPerms = { approve:false, approvals:false, attendance:false, operation:false, worklog:false, ledger:false, schedule:false, staff:false };
 
+// 관리자 항목은 기본 접힘 — 스크롤을 많이 내리지 않고 제목만 보고 골라 펼친다.
+function AdminSection({ title, open, onToggle, children, sectionRef }: any) {
+  return <div className="card" ref={sectionRef}>
+    <button type="button" onClick={onToggle} aria-expanded={!!open}
+      style={{display:"flex",width:"100%",justifyContent:"space-between",alignItems:"center",
+        textAlign:"left",fontWeight:700,fontSize:17,padding:"6px 2px",border:0}}>
+      <span>{title}</span>
+      <span aria-hidden="true" style={{fontSize:14,whiteSpace:"nowrap"}}>{open ? "▲ 접기" : "▼ 펼치기"}</span>
+    </button>
+    {open && <div style={{marginTop:12}}>{children}</div>}
+  </div>;
+}
+
 export default function Admin({ employees: rawEmployees, settings, requests, reload, me }: any) {
   const employees = sortEmployees(rawEmployees || []);
   const [form, setForm] = useState<any>({ name:"", position:"보육교사", work_start_date:"",
@@ -21,6 +34,11 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   const inviteRef = useRef<HTMLDivElement>(null);
   const employeeFormRef = useRef<HTMLDivElement>(null);
   const [set, setSet] = useState<Settings>(settings);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const toggleSection = (key: string) =>
+    setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
+  const openSection = (key: string) =>
+    setOpenSections(prev => prev[key] ? prev : { ...prev, [key]: true });
 
   async function saveEmployee() {
     if (Number(form.leave_used_before) > Number(form.leave_generated)) {
@@ -39,6 +57,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
     setForm({ ...e, work_start_date: e.work_start_date || "",
       permissions: { ...blankPerms, ...e.permissions } });
     setStampMsg("");
+    openSection("employee");
     setTimeout(() => employeeFormRef.current?.scrollIntoView({ behavior:"smooth", block:"start" }), 50);
   }
   // 관리자가 다른 직원(원장 등) 도장 이미지도 올릴 수 있게 한다.
@@ -146,6 +165,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
     if (!error) { setBulk(""); reload(); }
   }
   async function issue(emp: Employee) {
+    openSection("list");
     setIssuing(emp.id); setMsg(""); setInvite(""); setInviteCode(""); setInviteFor(emp.id);
     try {
       const { data, error } = await supabase.rpc("issue_invite_code", { p_employee_id: emp.id });
@@ -193,7 +213,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   }
   return <div>
     {msg && <div className="card">{msg}</div>}
-    <div className="card" ref={employeeFormRef}><h3>직원 등록·수정{form.id && form.name ? ` — ${form.name} ${form.position}` : ""}</h3>
+    <AdminSection sectionRef={employeeFormRef} title={`직원 등록·수정${form.id && form.name ? ` — ${form.name} ${form.position}` : ""}`} open={!!openSections.employee} onToggle={()=>toggleSection("employee")}>
       <div className="grid2">
         <div><label>이름</label><input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></div>
         <div><label>직급</label><select value={form.position} onChange={e=>setForm({...form,position:e.target.value})}>
@@ -233,9 +253,9 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         교사 근무시간 안내는 모든 교직원이 볼 수 있고, 수정은 지정 관리자(이효숙)와
         '교사 근무시간 안내 수정'을 체크한 담당 교사만 할 수 있어요.</p>
       <button className="primary" onClick={saveEmployee}>{form.id ? "수정 저장" : "직원 등록"}</button>
-    </div>
+    </AdminSection>
 
-    <div className="card"><h3>권한 일괄 설정</h3>
+    <AdminSection title="권한 일괄 설정" open={!!openSections.perms} onToggle={()=>toggleSection("perms")}>
       <p className="muted">권한마다 전체 직원({employees.length}명)에게 한 번에 켜거나 끌 수 있어요.
         예를 들어 '내 연차대장 보기'를 모두 켜면 선생님 전원이 자기 연차만 볼 수 있어요.
         '직원·설정 관리'를 모두 끌 때도 내 권한은 관리자 화면에 계속 들어갈 수 있게 그대로 남아요.</p>
@@ -254,16 +274,16 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
           </span>
         </div>;
       })}
-    </div>
+    </AdminSection>
 
-    <div className="card"><h3>일괄 등록</h3>
+    <AdminSection title="일괄 등록" open={!!openSections.bulk} onToggle={()=>toggleSection("bulk")}>
       <p className="muted">한 줄에 이름, 직급, 근무시작일, 연차 생성 개수, 그전 사용일수 순서. 엑셀 표를 복사해 붙여넣어도 돼요.</p>
       <textarea rows={6} value={bulk} onChange={e=>setBulk(e.target.value)}
         placeholder={"홍길동, 보육교사, 2024-03-01, 15, 3"} />
       <button className="primary" onClick={saveBulk}>한 번에 등록</button>
-    </div>
+    </AdminSection>
 
-    <div className="card"><h3>직원 목록 ({employees.length}명)</h3>
+    <AdminSection title={`직원 목록 (${employees.length}명)`} open={!!openSections.list} onToggle={()=>toggleSection("list")}>
       {msg && <p style={{background:"#fff3d6",border:"1px solid #e0bf87",borderRadius:8,padding:"8px 10px"}}>{msg}</p>}
       {invite && <div ref={inviteRef} style={{background:"#fdf6ea",border:"1px solid #e0bf87",borderRadius:8,padding:10,marginBottom:10}}><label>초대 문구 (복사해서 보내세요)</label>
         <textarea rows={12} readOnly value={invite} />
@@ -282,9 +302,9 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
             const {error}=await supabase.from("employees").delete().eq("id",e.id);
             setMsg(error?error.message:"지웠어요"); reload(); }}}>삭제</button>
         </span></div>)}
-    </div>
+    </AdminSection>
 
-    <div className="card"><h3>어린이집 설정</h3>
+    <AdminSection title="어린이집 설정" open={!!openSections.settings} onToggle={()=>toggleSection("settings")}>
       <label>어린이집명</label><input value={set.center_name} onChange={e=>setSet({...set,center_name:e.target.value})} />
       <label>어린이집 주소</label><input value={set.center_address} onChange={e=>setSet({...set,center_address:e.target.value})} />
       <label>최종 결재자 (한 명)</label>
@@ -330,6 +350,6 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
           <input type="number" value={v} onChange={e=>setSet({...set,expense_rates:{...set.expense_rates,[k]:Number(e.target.value)}})} /></div>)}
       </div>
       <button className="primary" onClick={saveSettings}>설정 저장</button>
-    </div>
+    </AdminSection>
   </div>;
 }
