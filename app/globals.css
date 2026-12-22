@@ -64,11 +64,12 @@ table.sheet td.l, table.sheet th.l { text-align: left; }
   html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
   /* 화면 요소는 전부 숨기고 인쇄 영역만 보이게 (고정 하단 탭 반복 방지) */
   body > *:not(.print-area), body > .screen, .screen, nav.bottom, .drawer, .modal, header.top { display: none !important; visibility: hidden !important; }
-  .print-area { display: block !important; visibility: visible !important; position: absolute !important; top: 0; left: 0; width: 100%; color: #000 !important; background: #fff !important; }
+  .print-area { display: block !important; visibility: visible !important; position: static !important; width: 100%; color: #000 !important; background: #fff !important; }
   .print-area *, .print-area table.sheet th, .print-area table.sheet td { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   /* 양식이 A4 한 장을 꽉 채우게: 페이지 높이만큼 늘리고 표가 남은 높이를 차지 */
-  .form-page { padding: 10mm 12mm; height: 100vh; display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid; }
-  .form-page > table.sheet { flex: 1 1 auto; }
+  .form-page { padding: 10mm 12mm; height: calc(100vh - 1px); max-height: calc(100vh - 1px);
+    display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid; }
+  .form-page > table.sheet { flex: 1 1 0; min-height: 0; }
   .form-page.op-week { padding: 7mm 8mm; }
   .sched-print-page { padding: 8mm 9mm; }
   .sched-print-grid { flex: 1 1 auto; grid-auto-rows: 1fr; }
@@ -111,7 +112,7 @@ table.worklog tbody td { height: 42px; }
 .worklog-preview .form-page { min-width: 780px; aspect-ratio: 210 / 297;
   padding: 28px 34px 22px; display: flex; flex-direction: column; }
 .worklog-preview .form-head.doc-head .form-title { padding-left: 168px; }
-.worklog-preview table.worklog { flex: 1 1 auto; }
+.worklog-preview table.worklog { flex: 1 1 0; min-height: 0; }
 table.op-table { font-size: 11px; table-layout: fixed; }
 table.op-table th, table.op-table td { border-color: #333; padding: 3px 4px; height: 22px; word-break: break-all; }
 table.op-table tr.op-tall td, table.op-table tr.op-tall th { height: 62px; }
@@ -126,6 +127,12 @@ table.op-table tr.op-class-row td, table.op-table tr.op-class-row th { height: 1
   .print-area { background: #fff !important; color: #000 !important; }
   .form-page { background: #fff !important; }
   .muted { color: #333 !important; }
+  /* 양식마다 방향 고정: 휴가·출장신청서, 근무상황부, 운영일지 하루는 세로 / 운영일지 주간은 가로 */
+  .form-page.leave-page, .form-page.trip-page,
+  .form-page.worklog-page, .form-page.op-day { page: form-portrait; }
+  .form-page.op-week { page: form-landscape; }
+  @page form-portrait { size: A4 portrait; margin: 0; }
+  @page form-landscape { size: A4 landscape; margin: 0; }
 }
 
 /* 교사 근무시간 안내: 달력형, 폰에서 가로 스크롤 없이 한눈에 */
@@ -171,11 +178,11 @@ table.sched-print td.sched-note { font-size: 8.5px; padding: 2px 6px; line-heigh
 @media print {
   /* 첫 장 A4 가로: 1~2주/3~4주 2열. 두 번째 장: 5주부터.
      장마다 페이지 높이에 맞춰 표가 남은 높이를 나눠 갖고, 중간에서 잘리지 않는다 */
-  .sched-print-page { width: 100%; height: 100vh; max-height: 100vh; overflow: hidden;
+  .sched-print-page { width: 100%; height: calc(100vh - 1px); max-height: calc(100vh - 1px); overflow: hidden;
     padding: 6mm 10mm 5mm; page: sched-landscape;
     page-break-inside: avoid; break-inside: avoid; page-break-after: always; break-after: page; }
   .sched-print-page:last-child { page-break-after: auto; break-after: auto; }
-  .sched-print-grid { flex: 1 1 auto; min-height: 0; }
+  .sched-print-grid { flex: 1 1 0; min-height: 0; }
   .sched-print-col { height: 100%; min-height: 0; gap: 8px; }
   .sched-print-col > .sched-print-title { flex: none; margin-bottom: 0; }
   .sched-print-col > .sched-footer { flex: none; }
@@ -209,7 +216,7 @@ table.trip-table .trip-foot .sign-line { margin-top: 6px; }
 @media print {
   /* 기준 양식처럼 좌우·위아래 여백을 두고 표가 남은 높이를 꽉 채움 */
   .form-page.trip-page { padding: 15mm 17mm 13mm; }
-  table.trip-table { height: 100%; }
+  table.trip-table { flex: 1 1 0; min-height: 0; height: auto; }
   table.trip-table .trip-r-band { height: 5.2%; }
   table.trip-table .trip-r-head { height: 4.6%; }
   table.trip-table .trip-r-data { height: 8.4%; }
@@ -235,7 +242,7 @@ td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a; }
 .ledger-print { padding: 7mm 8mm; page: ledger-landscape; }
 .ledger-print-title { text-align: center; font-size: 19px; margin: 0 0 7px; }
 .ledger-print table.ledger-grid-table {
-  min-width: 0; width: 100%; flex: 1 1 auto; min-height: 0; table-layout: fixed;
+  min-width: 0; width: 100%; flex: 1 1 0; min-height: 0; table-layout: fixed;
   font-size: 8px; border: 1.5px solid #333; }
 .ledger-print table.ledger-grid-table th,
 .ledger-print table.ledger-grid-table td {
@@ -263,7 +270,7 @@ td.remain-neg { background: #f6c9c9 !important; color: #8b1a1a; }
 @media print {
   @page ledger-landscape { size: A4 landscape; margin: 0; }
   /* 대장 인쇄는 흰 종이 고정: 다크모드/강제 다크에서도 칸이 까맣게 찍히지 않게 */
-  .form-page.ledger-print { height: 100vh; max-height: 100vh; overflow: hidden;
+  .form-page.ledger-print { height: calc(100vh - 1px); max-height: calc(100vh - 1px); overflow: hidden;
     padding: 7mm 8mm; page-break-inside: avoid; break-inside: avoid; }
   .ledger-print, .ledger-print table.ledger-table, .ledger-print table.ledger-table td {
     background: #fff !important; color: #000 !important; }
@@ -395,12 +402,12 @@ table.monthly-table th.ms-head.ms-sun { background: #f6c9c9 !important; color: #
 .ms-legend-item { border: 1px solid #bbb; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 @media print {
   /* 한 장 고정: 페이지 높이 안에 제목+표(머리글+16행)+범례가 다 들어가게 행 높이를 나눠 갖는다 */
-  .form-page.monthly-sheet { height: 100vh; max-height: 100vh; overflow: hidden;
+  .form-page.monthly-sheet { height: calc(100vh - 1px); max-height: calc(100vh - 1px); overflow: hidden;
     padding: 7mm 8mm 6mm; page: monthly-landscape;
     page-break-inside: avoid; break-inside: avoid; }
   @page monthly-landscape { size: A4 landscape; margin: 0; }
   .monthly-sheet .monthly-title { font-size: 19px; margin-bottom: 6px; }
-  table.monthly-table { min-width: 0; width: 100%; height: 100%; flex: 1 1 auto; font-size: 10px; }
+  table.monthly-table { min-width: 0; width: 100%; height: auto; flex: 1 1 0; min-height: 0; font-size: 10px; }
   table.monthly-table th, table.monthly-table td { padding: 1px 0; }
   table.monthly-table thead { display: table-row-group; } /* 머리글 반복으로 두 장 되는 것 방지 */
   .monthly-legend { margin-top: 5px; font-size: 9.5px; }
@@ -434,7 +441,7 @@ button.overtime-entry { display: flex; width: 100%; align-items: center; gap: 10
   letter-spacing: .02em; white-space: nowrap; flex: none; }
 /* 칸 높이를 준 양식처럼 키워 표가 A4 한 장 높이를 꽉 채우게 한다 (미리보기·인쇄 공통) */
 table.overtime-table { table-layout: fixed; width: 100%; font-size: 10.5px;
-  flex: 1 1 auto; min-height: 0; height: 100%;
+  flex: 1 1 0; min-height: 0; height: auto;
   background: #fff !important; color: #000 !important; border: 1.5px solid #333; }
 table.overtime-table thead tr { height: 3.2%; }
 table.overtime-table tbody tr { height: 1.82%; }
@@ -473,14 +480,14 @@ table.overtime-table td.overtime-total-label { text-align: center;
 table.overtime-table td.overtime-total-value { font-weight: 700; font-size: 13px; }
 @media print {
   /* 한 장에 25개씩: 25개를 넘으면 다음 장으로 넘긴다 (순번은 이어짐) */
-  .form-page.overtime-print { height: 100vh; max-height: 100vh; overflow: hidden;
+  .form-page.overtime-print { height: calc(100vh - 1px); max-height: calc(100vh - 1px); overflow: hidden;
     padding: 6mm 8mm 5mm; page: overtime-portrait;
     page-break-inside: avoid; break-inside: avoid;
     page-break-after: always; break-after: page; }
   .form-page.overtime-print:last-child { page-break-after: auto; break-after: auto; }
   @page overtime-portrait { size: A4 portrait; margin: 0; }
   .overtime-print .overtime-title { flex: none; }
-  table.overtime-table { flex: 1 1 auto; min-height: 0; height: 100%; }
+  table.overtime-table { flex: 1 1 0; min-height: 0; height: auto; }
   table.overtime-table thead { display: table-row-group; } /* 머리글 반복 방지 */
   /* 다크모드/강제 다크에서도 흰 종이·연노랑 머리글 유지 */
   .overtime-print, table.overtime-table, table.overtime-table td,
@@ -504,9 +511,12 @@ button.overtime-review-btn { flex: none; min-width: 86px; font-weight: 700; }
 
 /* 기간 정해서 승인완료 서류 한 번에 뽑기: 세로 양식과 가로 양식(운영일지·월별
    출근부)이 한 인쇄 작업에 섞여도 이름 있는 페이지로 방향을 나눈다.
-   각 양식 안의 이름 없는 @page 규칙보다 이름 있는 페이지 규칙이 우선한다. */
+   각 양식은 한 장에 딱 맞게 고정한다: 페이지 높이에서 1px 빼고 넘침을 숨겨
+   아래 줄이 다음 장으로 밀리거나 빈 장이 끼지 않게 한다. */
 @media print {
   .batch-print .form-page { page: batch-portrait;
+    height: calc(100vh - 1px); max-height: calc(100vh - 1px); overflow: hidden;
+    page-break-inside: avoid; break-inside: avoid;
     page-break-after: always; break-after: page; }
   .batch-print .form-page.monthly-sheet,
   .batch-print .form-page.op-week { page: batch-landscape; }
@@ -515,6 +525,14 @@ button.overtime-review-btn { flex: none; min-width: 86px; font-weight: 700; }
   .batch-print .form-page.overtime-print { page: batch-portrait;
     page-break-after: always; break-after: page; }
   .batch-print > .form-page:last-child { page-break-after: auto; break-after: auto; }
+  /* 표 머리글이 다음 장에 반복돼 두 장으로 보이는 것 방지 */
+  .batch-print table thead { display: table-row-group; }
+  /* 근무상황부는 줄이 많아도 한 장에 들어가게 줄·도장을 조금 줄인다 */
+  .batch-print table.worklog tbody td { height: 34px; padding: 2px 5px; }
+  .batch-print table.worklog .stamp-sm { width: 30px; height: 30px; }
+  /* 운영일지 큰 칸도 조금 줄여 당직 줄이 잘리지 않게 한다 */
+  .batch-print .op-week table.op-table tr.op-tall td,
+  .batch-print .op-week table.op-table tr.op-tall th { height: 50px; }
   @page batch-portrait { size: A4 portrait; margin: 0; }
   @page batch-landscape { size: A4 landscape; margin: 0; }
 }

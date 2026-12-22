@@ -138,7 +138,6 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
     Array.from({ length: OVERTIME_PRINT_SLOTS },
       (_, i) => usedDates[page * OVERTIME_PRINT_SLOTS + i] ?? null));
   return <>
-    <style>{`@media print { @page { size: A4 portrait; margin: 0; } }`}</style>
     {pages.map((slots, page) => <div key={page} className="form-page overtime-print">
       <h1 className="overtime-title">
         {y}년 {m}월　초과근무 계획 및 내역서 [{positionLabel(employee)} {employee?.name || ""}]

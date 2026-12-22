@@ -32,8 +32,7 @@ const kinds: [string, string[]][] = [["연가", ["annual", "am_half", "pm_half",
 ["병가", ["sick"]], ["공가", ["official"]], ["산전산후휴가", ["maternity"]], ["기타", ["unpaid"]]];
 const extra = req.type === "unpaid"? TYPE_LABEL[req.type]
 : ["am_half", "pm_half", "hourly"].includes(req.type)? TYPE_LABEL[req.type]: "";
-return <div className="form-page">
-<style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
+return <div className="form-page leave-page">
 <div className="form-head">
 <h1 className="form-title" style={{ letterSpacing: 14}}>휴 가 신 청 서</h1>
 <Approval emp={emp} approver={approver} approved={req.status === "approved"} headStyle={blue} />
@@ -70,7 +69,6 @@ const t = req.trip || {}; const c = t.calc || {};
 const amounts: [string, number][] = [["교통비", c.transport || 0], ["일비", c.daily || 0],
 ["식비", c.meal || 0], ["숙박비", c.lodging || 0]];
 return <div className="form-page trip-page">
-<style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
 <div className="form-head trip-head">
 <h1 className="form-title trip-title">개인출장신청 및 여비정산신청서</h1>
 <Approval emp={emp} approver={approver} approved={req.status === "approved"} label="담당자" nameText />
@@ -165,7 +163,6 @@ const legend: [string, string][] = [["○ 출근", "ms-present"], ["△ 지각",
 ["공가", "ms-official"], ["산전산후", "ms-family"], ["동그라미 안 출: 출장", "ms-trip"],
 ["토요일", "ms-sat"], ["일요일·공휴일", "ms-sun"]];
 return <div className="form-page monthly-sheet">
-<style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <div className="form-head doc-head">
 <h2 className="monthly-title">{settings.center_name} {y}년 {m}월 출근부</h2>
 <Approval emp={adminManager(settings || ({} as Settings), employees)} approver={approval?.approver || approver} approved={approval?.status === "approved"} headStyle={{ background: "#fff"}} />
@@ -199,8 +196,7 @@ const rows = requests.filter((r: LeaveRequest) => r.status === "approved" && r.s
 .sort((a: LeaveRequest, b: LeaveRequest) => a.start_date.localeCompare(b.start_date));
 const empOf = (id: string) => employees.find((e: Employee) => e.id === id);
 const pad = Math.max(0, 15 - rows.length);
-return <div className="form-page">
-<style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
+return <div className="form-page worklog-page">
 <div className="form-head doc-head">
 <h1 className="form-title" style={{ letterSpacing: 16}}>근 무 상 황 부</h1>
 <Approval emp={adminManager(settings || ({} as Settings), employees)} approver={approval?.approver || approver} approved={approval?.status === "approved"} headStyle={blue} />
@@ -255,7 +251,6 @@ const weekNo = Math.ceil(Number(days[0].slice(8)) / 7);
 const dutyCell = (d: string, emp: any, showIn: boolean) =>
 <td key={d} colSpan={subCols.length} className="duty-cell">{emp? <>{emp.name} <Stamp emp={emp} small /></>: showIn? "(인)": ""}</td>;
 return <div className="form-page op-week">
-<style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "12%"}}>
 어린이집 운영일지　({md(days[0])} ~ {md(days[5])})　{Number(days[0].slice(5, 7))}월 {weekNo}주</h1>
@@ -318,7 +313,6 @@ return vals.length? vals.reduce((s: number, v: any) => s + (Number(v) || 0), 0):
 };
 const afternoon = dutyOf("afternoon");
 return <div className="form-page op-day">
-<style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "18%"}}>
 어린이집 운영일지　({md(date)} {weekday(date)}요일)</h1>
