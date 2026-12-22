@@ -32,6 +32,8 @@ export function daysOfMonth(month: string): string[] {
   return Array.from({ length: last }, (_, i) =>
     `${month}-${String(i + 1).padStart(2, "0")}`);
 }
+// 시간외는 30분 단위 (Lee 확인): 30분 미만은 절사한다. 예) 1시간 20분 → 1시간, 1시간 40분 → 1.5시간
+export const floorHalfHour = (hours: number) => Math.floor(hours * 2) / 2;
 function hoursBetween(start?: string, end?: string): number | null {
   if (!start || !end) return null;
   const [sh, sm] = start.split(":").map(Number);
@@ -39,13 +41,13 @@ function hoursBetween(start?: string, end?: string): number | null {
   if ([sh, sm, eh, em].some(Number.isNaN)) return null;
   let mins = eh * 60 + em - (sh * 60 + sm);
   if (mins < 0) mins += 24 * 60; // 자정 넘김
-  return Math.round((mins / 60) * 100) / 100;
+  return Math.floor(mins / 30) / 2;
 }
 export function actualHoursOf(e?: OvertimeEntry): number | null {
   if (!e) return null;
   if (e.actualHours !== undefined && e.actualHours !== "" && e.actualHours !== null) {
     const v = Number(e.actualHours);
-    return Number.isNaN(v) ? null : v;
+    return Number.isNaN(v) ? null : floorHalfHour(v);
   }
   return hoursBetween(e.recogStart, e.recogEnd);
 }
@@ -211,6 +213,11 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
     }
     const next: OvertimeData = { entries: { ...data.entries } };
     const clean: OvertimeEntry = { ...entry };
+    // 수동 입력한 실적시간도 30분 단위로 절사해 저장
+    if (clean.actualHours !== undefined && clean.actualHours !== "") {
+      const v = Number(clean.actualHours);
+      if (!Number.isNaN(v)) clean.actualHours = String(floorHalfHour(v));
+    }
     if (hasContent(clean)) next.entries[date] = clean;
     else delete next.entries[date];
     if (await save(next)) setEdit(null);
@@ -222,6 +229,9 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
     if (await save(next)) setEdit(null);
   }
   const set = (k: string, v: any) => setEdit({ ...edit, [k]: v });
+  // 계획시간을 입력하면 인정시간에 그대로 복사 (Lee 요청). 인정시간만 따로 고치는 것도 가능.
+  const setPlan = (k: "planStart" | "planEnd", v: string) =>
+    setEdit({ ...edit, [k]: v, [k === "planStart" ? "recogStart" : "recogEnd"]: v });
   const timeRange = (a?: string, b?: string) =>
     a || b ? `${a || ""}~${b || ""}` : "-";
 
@@ -319,10 +329,10 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
       <div className="grid2">
         <div><label>계획 시작 시간</label>
           <input type="time" value={edit.planStart || ""} disabled={!editable}
-            onChange={e => set("planStart", e.target.value)} /></div>
+            onChange={e => setPlan("planStart", e.target.value)} /></div>
         <div><label>계획 종료 시간</label>
           <input type="time" value={edit.planEnd || ""} disabled={!editable}
-            onChange={e => set("planEnd", e.target.value)} /></div>
+            onChange={e => setPlan("planEnd", e.target.value)} /></div>
       </div>
       <label>계획 근무내용</label>
       <input value={edit.planContent || ""} disabled={!editable}
@@ -335,16 +345,17 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
           <input type="time" value={edit.recogEnd || ""} disabled={!editable}
             onChange={e => set("recogEnd", e.target.value)} /></div>
       </div>
+      <p className="muted">계획시간을 입력하면 인정시간에 그대로 복사돼요. 다르면 인정시간만 따로 고쳐주세요.</p>
       <label>내역 근무내용</label>
       <input value={edit.content || ""} disabled={!editable}
         onChange={e => set("content", e.target.value)} />
       <div className="grid2">
         <div><label>실적(인정)시간 (시간)</label>
-          <input type="number" step="0.25" min="0" value={edit.actualHours ?? ""}
+          <input type="number" step="0.5" min="0" value={edit.actualHours ?? ""}
             disabled={!editable}
             placeholder={fmtHours(hoursBetween(edit.recogStart, edit.recogEnd)) || "자동 계산"}
             onChange={e => set("actualHours", e.target.value)} />
-          <p className="muted">비우면 인정시간으로 자동 계산해요</p></div>
+          <p className="muted">비우면 인정시간을 30분 단위로 끊어 자동 계산해요 (30분 미만 절사)</p></div>
         <div><label>비고</label>
           <input value={edit.note || ""} disabled={!editable}
             onChange={e => set("note", e.target.value)} /></div>
