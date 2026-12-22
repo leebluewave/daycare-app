@@ -62,6 +62,44 @@ const hasContent = (e?: OvertimeEntry) => !!e && Object.values(e)
 const positionLabel = (emp?: Employee | null) =>
   !emp ? "" : emp.position === "보육교사" ? "교사" : emp.position;
 
+// 시간외는 30분 단위라 분은 00분/30분만 고를 수 있게 한다 (Lee 요청).
+// 이미 저장된 값이 00/30분이 아니면 30분 미만 절사 규칙대로 내려서 맞춘다. 예) 18:20 → 18:00, 18:50 → 18:30
+export function snapTime(t?: string): string {
+  if (!t) return "";
+  const [h, m] = t.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return "";
+  return `${String(h).padStart(2, "0")}:${m >= 30 ? "30" : "00"}`;
+}
+const TIME_FIELDS = ["clockIn", "planStart", "planEnd", "recogStart", "recogEnd"] as const;
+function snapEntryTimes<T extends OvertimeEntry>(entry: T): T {
+  const next = { ...entry };
+  for (const k of TIME_FIELDS) if (next[k]) next[k] = snapTime(next[k]);
+  return next;
+}
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+// 시 선택 + 분 선택(00/30만). 시간을 비우려면 시에서 '없음'을 고른다.
+function TimeField({ value, disabled, onChange }: {
+  value?: string; disabled?: boolean; onChange: (v: string) => void;
+}) {
+  const snapped = snapTime(value);
+  const hour = snapped ? snapped.slice(0, 2) : "";
+  const minute = snapped ? snapped.slice(3, 5) : "00";
+  const selStyle = { flex: 1, width: "auto" } as const;
+  return <div className="row" style={{ flexWrap: "nowrap" }}>
+    <select style={selStyle} value={hour} disabled={disabled} aria-label="시"
+      onChange={e => onChange(e.target.value ? `${e.target.value}:${minute}` : "")}>
+      <option value="">없음</option>
+      {HOURS.map(h => <option key={h} value={h}>{h}시</option>)}
+    </select>
+    <span>:</span>
+    <select style={selStyle} value={minute} disabled={disabled || !hour} aria-label="분"
+      onChange={e => hour && onChange(`${hour}:${e.target.value}`)}>
+      <option value="00">00분</option>
+      <option value="30">30분</option>
+    </select>
+  </div>;
+}
+
 export function OvertimePrint({ month, employee, data, reviewer, approver, onReviewToggle }: any) {
   const [y, m] = month.split("-").map(Number);
   const days = daysOfMonth(month);
@@ -198,7 +236,7 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
     setMonth(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7));
   };
   function openEdit(date: string) {
-    setEdit({ date, ...(data.entries[date] || {}) });
+    setEdit({ date, ...snapEntryTimes(data.entries[date] || {}) });
   }
   async function saveEdit() {
     const { date, ...entry } = edit;
@@ -212,7 +250,7 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
       return;
     }
     const next: OvertimeData = { entries: { ...data.entries } };
-    const clean: OvertimeEntry = { ...entry };
+    const clean: OvertimeEntry = snapEntryTimes({ ...entry });
     // 수동 입력한 실적시간도 30분 단위로 절사해 저장
     if (clean.actualHours !== undefined && clean.actualHours !== "") {
       const v = Number(clean.actualHours);
@@ -322,30 +360,31 @@ export default function Overtime({ me, employees, canProxy, isFinalApprover,
       <input type="date" value={edit.date} min={`${month}-01`}
         max={daysOfMonth(month).slice(-1)[0]} disabled={!editable}
         onChange={e => e.target.value && setEdit(
-          { date: e.target.value, ...(data.entries[e.target.value] || {}) })} />
+          { date: e.target.value, ...snapEntryTimes(data.entries[e.target.value] || {}) })} />
       <label>출근시간</label>
-      <input type="time" value={edit.clockIn || ""} disabled={!editable}
-        onChange={e => set("clockIn", e.target.value)} />
+      <TimeField value={edit.clockIn} disabled={!editable}
+        onChange={v => set("clockIn", v)} />
       <div className="grid2">
         <div><label>계획 시작 시간</label>
-          <input type="time" value={edit.planStart || ""} disabled={!editable}
-            onChange={e => setPlan("planStart", e.target.value)} /></div>
+          <TimeField value={edit.planStart} disabled={!editable}
+            onChange={v => setPlan("planStart", v)} /></div>
         <div><label>계획 종료 시간</label>
-          <input type="time" value={edit.planEnd || ""} disabled={!editable}
-            onChange={e => setPlan("planEnd", e.target.value)} /></div>
+          <TimeField value={edit.planEnd} disabled={!editable}
+            onChange={v => setPlan("planEnd", v)} /></div>
       </div>
       <label>계획 근무내용</label>
       <input value={edit.planContent || ""} disabled={!editable}
         onChange={e => set("planContent", e.target.value)} />
       <div className="grid2">
         <div><label>인정 시작 시간</label>
-          <input type="time" value={edit.recogStart || ""} disabled={!editable}
-            onChange={e => set("recogStart", e.target.value)} /></div>
+          <TimeField value={edit.recogStart} disabled={!editable}
+            onChange={v => set("recogStart", v)} /></div>
         <div><label>인정 종료 시간</label>
-          <input type="time" value={edit.recogEnd || ""} disabled={!editable}
-            onChange={e => set("recogEnd", e.target.value)} /></div>
+          <TimeField value={edit.recogEnd} disabled={!editable}
+            onChange={v => set("recogEnd", v)} /></div>
       </div>
-      <p className="muted">계획시간을 입력하면 인정시간에 그대로 복사돼요. 다르면 인정시간만 따로 고쳐주세요.</p>
+      <p className="muted">시간은 30분 단위라 분은 00분/30분만 고를 수 있어요.
+        계획시간을 입력하면 인정시간에 그대로 복사돼요. 다르면 인정시간만 따로 고쳐주세요.</p>
       <label>내역 근무내용</label>
       <input value={edit.content || ""} disabled={!editable}
         onChange={e => set("content", e.target.value)} />
