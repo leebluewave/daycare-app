@@ -1,7 +1,7 @@
 export const POSITIONS = ["보육교사","원장","보조연장교사","대체교사","미화원","보육도우미","사무원","조리사"];
 export const PERMS = [
   ["approve","신청 승인"],["approvals","승인관리 보기"],["attendance","월별 출근부 조회·인쇄"],
-  ["operation","운영일지 작성"],["worklog","근무상황부 조회·인쇄"],
+  ["operation","운영일지 작성·인쇄"],["worklog","근무상황부 인쇄"],
   ["ledger","내 연차대장 보기"],["schedule","교사 근무시간 안내 수정"],
   ["staff","직원·설정 관리"],
 ] as const;

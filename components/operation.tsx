@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { OPERATION_STATUS_LABEL, OperationStatus, addDays, dustGrade, effectiveClass, mondayOf, operationManager, todayStr, weekday } from "@/lib/logic";
 import { OperationLog, OperationLogDay, Stamp } from "./print";
 
-export default function Operation({ settings, employees, duty, setPrint, me, canProxy, initialWeek }: any) {
+export default function Operation({ settings, employees, duty, setPrint, me, canProxy, initialWeek, canEdit = false, canPrint = false }: any) {
   // 승인관리에서 특정 주를 열면 그 주 주간 보기로 시작한다.
   const [mode, setMode] = useState<"week" | "day">(initialWeek ? "week" : "day");
   const [week, setWeek] = useState(mondayOf(initialWeek || todayStr()));
@@ -18,7 +18,8 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
   const manager = operationManager(settings, employees);
   const approver = employees.find((e: any) => e.id === settings.final_approver_id) || null;
   const status: OperationStatus = meta.status || "draft";
-  const locked = status === "pending" || status === "approved";
+  const approvalLocked = status === "pending" || status === "approved";
+  const locked = approvalLocked || !canEdit;
   const isManager = !!manager && manager.id === me?.id;
   const canSubmit = isManager || canProxy;
   // 원장 본인 또는 지정 관리자(Lee)가 급할 때 대리로 승인/반려 (도장은 원장 도장)
@@ -53,7 +54,8 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
     return m.status as OperationStatus;
   }
   async function autofill(skipLockCheck = false) {
-    if (locked && !skipLockCheck) { setMsg("결재 대기·승인 완료된 주는 수정할 수 없어요"); return; }
+    if (!canEdit) return;
+    if (approvalLocked && !skipLockCheck) { setMsg("결재 대기·승인 완료된 주는 수정할 수 없어요"); return; }
     const { data: { session } } = await supabase.auth.getSession();
     const res = await fetch(`/api/airkorea?station=${encodeURIComponent(settings.airkorea_station)}`,
       { headers: { Authorization: `Bearer ${session?.access_token}` } });
@@ -73,8 +75,8 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
     });
     setMsg("에어코리아 값을 채웠어요. 저장을 눌러주세요 (최근 24시간 값만 자동)");
   }
-  useEffect(() => { load().then(st => { if (st !== "pending" && st !== "approved") autofill(true); }); /* eslint-disable-next-line */ }, [week]);
-  useEffect(() => { if (mode === "day" && !locked) autofill(); /* eslint-disable-next-line */ }, [mode]);
+  useEffect(() => { load().then(st => { if (canEdit && st !== "pending" && st !== "approved") autofill(true); }); /* eslint-disable-next-line */ }, [week]);
+  useEffect(() => { if (canEdit && mode === "day" && !approvalLocked) autofill(); /* eslint-disable-next-line */ }, [mode]);
 
   const setDay = (d: string, k: string, v: any) => setData((p: any) => {
     const n = structuredClone(p); n.days = n.days || {}; n.days[d] = n.days[d] || {};
@@ -93,7 +95,8 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
     return error;
   }
   async function save() {
-    if (locked) { setMsg("결재 대기·승인 완료된 주는 수정할 수 없어요"); return; }
+    if (!canEdit) { setMsg("운영일지 조회만 가능해요"); return; }
+    if (approvalLocked) { setMsg("결재 대기·승인 완료된 주는 수정할 수 없어요"); return; }
     const error = await saveData();
     setMsg(error ? error.message : "저장했어요");
   }
@@ -139,11 +142,11 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
           <button onClick={() => pickDay(addDays(dayDate, 1))}>다음날 →</button>
           {dayDate !== todayStr() && <button onClick={() => pickDay(todayStr())}>오늘로 돌아가기</button>}
         </>}
-        <button disabled={locked} onClick={() => autofill()}>미세먼지 불러오기</button>
-        <button onClick={() => setPrint(mode === "day"
+        {canEdit && <button disabled={approvalLocked} onClick={() => autofill()}>미세먼지 불러오기</button>}
+        {canPrint && <button onClick={() => setPrint(mode === "day"
           ? <OperationLogDay date={dayDate} data={data} settings={settings} duty={duty} employees={employees} approval={{ status, approver }} />
           : <OperationLog weekStart={week} data={data} settings={settings} duty={duty} employees={employees} approval={{ status, approver }} />)}>
-          {mode === "day" ? "하루 인쇄·PDF" : "인쇄·PDF"}</button>
+          {mode === "day" ? "하루 인쇄·PDF" : "인쇄·PDF"}</button>}
       </div>
       <p className="muted">결재 담당: {manager ? <><b>{manager.name}</b> {manager.position} <Stamp emp={manager} /></> : "지정 안 됨"}
         {" · "}최종 결재자: {approver ? <><b>{approver.name}</b> {approver.position}</> : "지정 안 됨 (관리자 설정에서 지정해주세요)"}</p>
@@ -171,7 +174,8 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
       {(status === "draft" || status === "rejected") && !canSubmit &&
         <p className="muted">결재 올리기는 담당{manager ? ` (${manager.name} ${manager.position})` : ""}만 할 수 있어요</p>}
       {mode === "day" && <p className="muted">옆으로 밀면 전날·다음날로 이동해요</p>}
-      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
+      {canPrint && <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>}
+      {!canEdit && <p className="muted">조회만 가능해요. 작성·수정·인쇄는 운영일지 작성 권한이 있는 직원만 할 수 있어요.</p>}
       {msg && <p className="muted">{msg}</p>}
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
       <div className="grid2">
@@ -229,9 +233,9 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
       </div>)}
       </fieldset>
     </div>)}
-    <div className="operation-save-bar">
+    {canEdit && <div className="operation-save-bar">
       {msg && <span className="operation-save-msg">{msg}</span>}
-      <button className="primary operation-save-button" disabled={locked} onClick={save}>저장</button>
-    </div>
+      <button className="primary operation-save-button" disabled={approvalLocked} onClick={save}>저장</button>
+    </div>}
   </div>;
 }

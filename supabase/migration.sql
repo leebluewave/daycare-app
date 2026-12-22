@@ -176,11 +176,11 @@ drop trigger if exists guard_admin_manager_change on public.settings;
 create trigger guard_admin_manager_change before update on public.settings
   for each row execute function public.guard_admin_manager_change();
 
+-- 운영일지·근무상황부 조회는 연결된 누구나 가능하므로, 당직자·신청자 이름과
+-- 도장을 표시할 수 있게 직원 목록 조회도 연결된 교직원에게 연다.
 drop policy if exists employees_select on public.employees;
 create policy employees_select on public.employees for select to authenticated using (
-  auth_user_id = auth.uid() or public.has_perm('staff') or public.has_perm('approve')
-  or public.has_perm('approvals') or public.has_perm('attendance') or public.has_perm('operation')
-  or public.has_perm('worklog') or public.is_admin_manager() or public.is_final_approver());
+  auth_user_id = auth.uid() or public.my_employee_id() is not null);
 drop policy if exists employees_insert on public.employees;
 create policy employees_insert on public.employees for insert to authenticated
   with check (public.has_perm('staff'));
@@ -267,8 +267,12 @@ create policy duty_write on public.duty_assignments for all to authenticated
 
 drop policy if exists requests_select on public.leave_requests;
 -- 승인관리 보기 권한자·지정 관리자·최종 결재자는 승인 대기 신청을 모아 볼 수 있다.
+-- 근무상황부 조회는 누구나: 승인 완료 신청만 전 직원에게 연다.
+-- 승인 대기·반려·취소 신청은 본인과 기존 권한자만 본다.
 create policy requests_select on public.leave_requests for select to authenticated using (
-  employee_id = public.my_employee_id() or public.has_perm('approve') or public.has_perm('approvals')
+  employee_id = public.my_employee_id()
+  or (status = 'approved' and public.my_employee_id() is not null)
+  or public.has_perm('approve') or public.has_perm('approvals')
   or public.has_perm('staff') or public.has_perm('worklog') or public.has_perm('attendance')
   or public.is_admin_manager() or public.is_final_approver());
 -- 신청 작성: 본인은 승인 대기로만, 지정 관리자는 다른 직원 신청을 대신 작성하고
@@ -291,7 +295,7 @@ create policy requests_delete on public.leave_requests for delete to authenticat
 
 drop policy if exists operation_select on public.operation_weeks;
 create policy operation_select on public.operation_weeks for select to authenticated
-  using (public.has_perm('operation') or public.has_perm('staff'));
+  using (public.my_employee_id() is not null);
 drop policy if exists operation_write on public.operation_weeks;
 create policy operation_write on public.operation_weeks for all to authenticated
   using (public.has_perm('operation') or public.has_perm('staff'))
@@ -435,12 +439,11 @@ language sql stable security definer set search_path = public, extensions as $$
     where s.id = 1 and e.auth_user_id = auth.uid() and e.active)
 $$;
 
--- 최종 결재자(원장)도 운영일지를 볼 수 있어야 승인할 수 있다.
--- 승인관리 보기 권한자도 결재 대기 주를 승인관리 탭에서 볼 수 있다.
+-- 운영일지 조회는 연결된 누구나 가능하다. 작성·수정은 아래 operation_write의
+-- 기존 권한자(운영일지 작성·직원/설정 관리·운영일지 담당·지정 관리자)만 가능하다.
 drop policy if exists operation_select on public.operation_weeks;
 create policy operation_select on public.operation_weeks for select to authenticated
-  using (public.has_perm('operation') or public.has_perm('staff') or public.has_perm('approvals')
-    or public.is_final_approver() or public.is_operation_manager() or public.is_admin_manager());
+  using (public.my_employee_id() is not null);
 drop policy if exists operation_write on public.operation_weeks;
 create policy operation_write on public.operation_weeks for all to authenticated
   using (public.has_perm('operation') or public.has_perm('staff')
@@ -566,9 +569,10 @@ create table if not exists public.document_approvals (
 );
 alter table public.document_approvals enable row level security;
 drop policy if exists document_approvals_select on public.document_approvals;
+-- 근무상황부 결재 상태·원장 도장 표시를 누구나 조회할 수 있게 연다.
+-- 상태 변경은 기존 결재 함수로만 가능하다.
 create policy document_approvals_select on public.document_approvals for select to authenticated
-  using (public.has_perm('attendance') or public.has_perm('worklog') or public.has_perm('staff')
-    or public.has_perm('approvals') or public.is_admin_manager() or public.is_final_approver());
+  using (public.my_employee_id() is not null);
 -- 직접 쓰기 정책은 두지 않는다. 상태 변경은 아래 결재 함수로만 한다.
 
 create or replace function public.document_month_locked(p_doc_type text, p_month text)

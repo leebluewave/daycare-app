@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DocumentApproval, Employee, LeaveRequest, POSITIONS, RequestAttachment, Settings, TYPE_LABEL, addDays, calcTrip,
-  adminManager, documentLocked, findDocumentApproval, remainingLeave, requestDays, SINGLE_DAY_TYPES,
+  adminManager, documentLocked, findDocumentApproval, operationManager, remainingLeave, requestDays, SINGLE_DAY_TYPES,
   requestDocumentLocked, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
 import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
@@ -175,6 +175,16 @@ export default function Home() {
   // 연차대장: 직원·설정 관리/근무상황부 권한(또는 지정 관리자)은 전 직원 대장을 보고,
   // '내 연차대장 보기' 권한만 있는 직원은 본인 것만 본다.
   const canSeeAllLedger = !!(perm.staff || perm.worklog || canProxy);
+  // 운영일지·근무상황부 조회는 연결된 누구나 가능하다.
+  // 작성·수정·인쇄는 기존 권한자(운영일지 작성/근무상황부 인쇄·관리자·담당·최종 결재자)만 가능하다.
+  const opManager = operationManager(settings, employees);
+  const canEditOperation = !!(perm.operation || perm.staff || canProxy || opManager?.id === me.id);
+  const canPrintOperation = canEditOperation || isFinalApprover;
+  const canPrintWorklog = !!(perm.worklog || perm.staff || canProxy || isFinalApprover);
+  // 근무상황부 조회를 위해 승인된 신청은 모두 불러오지만, 휴가·출장 목록에서는
+  // 권한 없는 직원에게 다른 사람 신청 카드(인쇄 버튼 포함)를 보여주지 않는다.
+  const canSeeAllRequests = !!(perm.approve || perm.approvals || perm.attendance || perm.worklog || perm.staff || canProxy || isFinalApprover);
+  const visibleRequests = canSeeAllRequests ? requests : requests.filter(r => r.employee_id === me.id);
   const canSeeLedger = canSeeAllLedger || !!perm.ledger;
   const documentPending = documentApprovals.filter(d => d.status === "pending");
   // 초과근무 흐름: 작성 → 검토(Lee 도장) → 확인(원장 도장). 검토 끝난 것만 확인 대기다.
@@ -429,7 +439,7 @@ export default function Home() {
       <div className="row">
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
       </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
-      {requests.map(r=><div className="card" key={r.id}>
+      {visibleRequests.map(r=><div className="card" key={r.id}>
         <b>{empOf(r.employee_id)?.name}</b> <span className="muted">{empOf(r.employee_id)?.position}</span> {TYPE_LABEL[r.type]} · {r.start_date}{r.end_date !== r.start_date ? `~${r.end_date}` : ""} ({r.days}일)
         · {r.status==="pending"?"승인 대기":r.status==="approved"?"승인":r.status==="rejected"?"반려":"취소"}
         <div className="muted">{r.reason}{r.type==="trip"&&r.trip?.calc?` · 여비 합계 ${won(r.trip.calc.total)}`:""}</div>
@@ -463,15 +473,14 @@ export default function Home() {
         </div></div>)}
     </div>}
 
-    {tab === "operation" && (perm.operation || perm.staff || canProxy || settings.final_approver_id === me.id
-      ? <Operation key={operationWeek || "current"} initialWeek={operationWeek}
-          settings={settings} employees={employees} duty={duty} setPrint={setPrintNode} me={me} canProxy={canProxy} />
-      : <div className="card">운영일지 작성 권한이 없어요</div>)}
+    {tab === "operation" && <Operation key={operationWeek || "current"} initialWeek={operationWeek}
+          settings={settings} employees={employees} duty={duty} setPrint={setPrintNode} me={me} canProxy={canProxy}
+          canEdit={canEditOperation} canPrint={canPrintOperation} />}
 
     {tab === "approvals" && (canSeeApprovals
       ? <Approvals requests={requests} employees={employees} me={me} settings={settings} perm={perm}
           operationPending={operationPending} operationError={operationPendingError}
-          canViewOperation={!!(perm.operation || perm.staff || canProxy || isFinalApprover)}
+          canViewOperation={true}
           documentPending={documentPending} documentError={documentApprovalError}
           documentApprovals={documentApprovals} canProxy={canProxy}
           onOpenDocument={(docType: string, m: string) => {
@@ -489,11 +498,12 @@ export default function Home() {
     {tab === "worklog" && <div className="card">
       <h3>근무상황부</h3>
       <div className="row"><input type="month" style={{width:180}} value={month} onChange={e=>setMonth(e.target.value)} />
-      <button onClick={()=>setPrintNode(workLogForm)}>인쇄·PDF</button></div>
+      {canPrintWorklog && <button onClick={()=>setPrintNode(workLogForm)}>인쇄·PDF</button>}</div>
+      {!canPrintWorklog && <p className="muted">조회만 가능해요. 인쇄는 근무상황부 인쇄 권한이 있는 직원만 할 수 있어요.</p>}
       <DocumentApprovalBar docType="work_log" month={month} approvals={documentApprovals}
         loadError={documentApprovalError} employees={employees} canSubmit={canProxy}
         canDecide={canDecideFinal} reload={load} setMsg={setMsg} />
-      <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>
+      {canPrintWorklog && <p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p>}
       <div className="row" style={{justifyContent:"space-between"}}>
         <h4 style={{margin:0}}>양식 미리보기</h4>
         <button aria-expanded={showWorklogPreview}
