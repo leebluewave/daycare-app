@@ -67,7 +67,7 @@ export function requestDocumentLocked(list: DocumentApproval[] | undefined,
 export interface LeaveRequest {
   id: string; employee_id: string; type: string; start_date: string; end_date: string;
   start_time: string; end_time: string; days: number; reason: string; handover: string;
-  trip: Record<string, any>; status: string; decided_by: string | null; created_at: string;
+  trip: Record<string, any>; status: string; decided_by: string | null; decided_at?: string | null; created_at: string;
 }
 // 출장 증빙서류 첨부 (Supabase Storage 비공개 버킷 trip-evidence + 메타데이터 표)
 export interface RequestAttachment {

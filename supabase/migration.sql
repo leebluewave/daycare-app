@@ -911,3 +911,82 @@ drop trigger if exists overtime_clear_stamps_on_edit on public.overtime_months;
 create trigger overtime_clear_stamps_on_edit
   before update on public.overtime_months
   for each row execute function public.clear_overtime_stamps_on_edit();
+
+-- 승인관리 승인 취소: 승인 완료된 서류를 승인 대기(초과근무는 확인 대기)로 되돌린다.
+-- 최종 결재자(원장) 본인 또는 대리 관리자(Lee)만 가능하다.
+create or replace function public.undo_request_approval(p_id uuid)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.can_final_decide() then
+    raise exception '최종 결재자 또는 대리 관리자만 승인을 취소할 수 있어요';
+  end if;
+  update public.leave_requests
+     set status = 'pending', decided_by = null, decided_at = null
+   where id = p_id and status = 'approved';
+  if not found then raise exception '승인 완료된 신청이 아니에요'; end if;
+end $$;
+grant execute on function public.undo_request_approval(uuid) to authenticated;
+
+create or replace function public.undo_operation_week_approval(p_week_start date)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.can_final_decide() then
+    raise exception '최종 결재자 또는 대리 관리자만 승인을 취소할 수 있어요';
+  end if;
+  perform set_config('app.operation_approval', '1', true);
+  update public.operation_weeks
+     set status = 'pending', decided_by = null, decided_at = null, updated_at = now()
+   where week_start = p_week_start and status = 'approved';
+  if not found then raise exception '승인 완료된 주가 아니에요'; end if;
+end $$;
+grant execute on function public.undo_operation_week_approval(date) to authenticated;
+
+create or replace function public.undo_document_approval(p_doc_type text, p_month text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.can_final_decide() then
+    raise exception '최종 결재자 또는 대리 관리자만 승인을 취소할 수 있어요';
+  end if;
+  update public.document_approvals
+     set status = 'pending', decided_by = null, decided_at = null, updated_at = now()
+   where doc_type = p_doc_type and month = p_month and status = 'approved';
+  if not found then raise exception '승인 완료된 서류가 아니에요'; end if;
+end $$;
+grant execute on function public.undo_document_approval(text, text) to authenticated;
+
+-- 초과근무 확인 취소: 확인(원장) 도장이 찍힌 줄을 한 번에 모두 확인 대기로 되돌린다.
+-- 검토(Lee) 도장은 그대로 둔다.
+create or replace function public.unset_overtime_confirmed_all(
+  p_employee_id uuid, p_month text)
+returns integer language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_entries jsonb;
+  v_key text;
+  v_entry jsonb;
+  v_count integer := 0;
+begin
+  if not public.can_final_decide() then
+    raise exception '확인 취소는 최종 결재자 또는 대리 관리자만 할 수 있어요';
+  end if;
+  select coalesce(data -> 'entries', '{}'::jsonb) into v_entries
+    from public.overtime_months
+   where employee_id = p_employee_id and month = p_month;
+  if v_entries is null then
+    raise exception '초과근무 내역이 없어요';
+  end if;
+  for v_key, v_entry in select * from jsonb_each(v_entries) loop
+    if coalesce((v_entry ->> 'confirmed')::boolean, false) then
+      v_entries := jsonb_set(v_entries, array[v_key],
+        jsonb_set(v_entry, '{confirmed}', 'false'::jsonb, true), true);
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  if v_count = 0 then
+    raise exception '확인 완료된 초과근무가 없어요';
+  end if;
+  update public.overtime_months
+     set data = jsonb_build_object('entries', v_entries), updated_at = now()
+   where employee_id = p_employee_id and month = p_month;
+  return v_count;
+end $$;
+grant execute on function public.unset_overtime_confirmed_all(uuid, text) to authenticated;

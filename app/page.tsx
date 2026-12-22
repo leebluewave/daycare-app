@@ -54,6 +54,7 @@ export default function Home() {
   const [printNode, setPrintNode] = useState<any>(null);
   const [form, setForm] = useState<any>(null);
   const [operationPending, setOperationPending] = useState<any[]>([]);
+  const [operationApproved, setOperationApproved] = useState<any[]>([]);
   const [operationPendingError, setOperationPendingError] = useState(false);
   const [documentApprovals, setDocumentApprovals] = useState<DocumentApproval[]>([]);
   const [documentApprovalError, setDocumentApprovalError] = useState(false);
@@ -98,10 +99,11 @@ export default function Home() {
         supabase.from("attendance").select("*"),
         supabase.from("duty_assignments").select("*"),
         supabase.from("employee_private").select("*"),
-        // 운영일지 결재 대기 (승인관리용). migration 재실행 전이면 status 열이 없어 오류가 나는데,
+        // 운영일지 결재 대기·승인 완료 (승인관리용). migration 재실행 전이면 status 열이 없어 오류가 나는데,
         // 그때는 승인관리 화면에만 안내를 띄우고 나머지는 정상 동작하게 한다.
-        supabase.from("operation_weeks").select("week_start,status,submitted_by,submitted_at")
-          .eq("status", "pending").order("week_start"),
+        supabase.from("operation_weeks")
+          .select("week_start,status,submitted_by,submitted_at,decided_by,decided_at")
+          .in("status", ["pending", "approved"]).order("week_start"),
         // 월별 출근부·근무상황부 결재 상태. migration 재실행 전이면 표가 없어
         // 오류가 나는데, 그때는 해당 화면에만 안내를 띄우고 나머지는 정상 동작하게 한다.
         supabase.from("document_approvals")
@@ -115,7 +117,8 @@ export default function Home() {
         supabase.from("overtime_months").select("employee_id,month,data,updated_at")
           .order("month"),
       ]);
-      setOperationPending(op.error ? [] : (op.data || []));
+      setOperationPending(op.error ? [] : (op.data || []).filter((w: any) => w.status === "pending"));
+      setOperationApproved(op.error ? [] : (op.data || []).filter((w: any) => w.status === "approved"));
       setOperationPendingError(!!op.error);
       setDocumentApprovals(doc.error ? [] : ((doc.data || []) as DocumentApproval[]));
       setDocumentApprovalError(!!doc.error);
@@ -194,6 +197,13 @@ export default function Home() {
       .map(([date, entry]: any) => ({ employee_id: row.employee_id,
         month: row.month, date, entry, data: row.data })))
     .sort((a: any, b: any) => a.date.localeCompare(b.date));
+  // 초과근무 확인 완료 (승인관리에서 따로 표시하고 확인 취소도 할 수 있다)
+  const overtimeApproved = overtimeRows.flatMap((row: any) =>
+    Object.entries(row.data?.entries || {})
+      .filter(([, e]: any) => e?.confirmed)
+      .map(([date, entry]: any) => ({ employee_id: row.employee_id,
+        month: row.month, date, entry, data: row.data })))
+    .sort((a: any, b: any) => b.date.localeCompare(a.date));
   const overtimePendingGroups = new Set(
     overtimePending.map((i: any) => `${i.employee_id}:${i.month}`)).size;
   const pendingCount = requests.filter(r => r.status === "pending").length
@@ -479,14 +489,16 @@ export default function Home() {
 
     {tab === "approvals" && (canSeeApprovals
       ? <Approvals requests={requests} employees={employees} me={me} settings={settings} perm={perm}
-          operationPending={operationPending} operationError={operationPendingError}
+          operationPending={operationPending} operationApproved={operationApproved}
+          operationError={operationPendingError}
           canViewOperation={true}
           documentPending={documentPending} documentError={documentApprovalError}
           documentApprovals={documentApprovals} canProxy={canProxy}
           onOpenDocument={(docType: string, m: string) => {
             setMonth(m); setTab(docType === "work_log" ? "worklog" : "monthly"); }}
           attachments={attachments} attachmentsError={attachmentsError}
-          overtimePending={overtimePending} overtimeError={overtimeError}
+          overtimePending={overtimePending} overtimeApproved={overtimeApproved}
+          overtimeError={overtimeError}
           onPrintOvertime={(item: any) => setPrintNode(
             <OvertimePrint month={item.month} employee={empOf(item.employee_id)}
               data={item.data} reviewer={manager} approver={approver} />)}

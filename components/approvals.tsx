@@ -6,17 +6,20 @@ import { AttachmentList } from "@/components/attachments";
 import { actualHoursOf } from "@/components/overtime";
 
 // 승인관리: 승인 대기 휴가·출장 신청, 운영일지 주간 결재,
-// 월별 출근부·근무상황부 월 단위 결재를 한곳에 모아 본다.
+// 월별 출근부·근무상황부 월 단위 결재, 초과근무 확인을 한곳에 모아 본다.
+// 승인 완료된 서류도 아래에 따로 표시하고, 잘못 승인했으면 승인 취소로
+// 승인 대기(초과근무는 확인 대기)로 되돌릴 수 있다.
 // 메뉴는 기본적으로 지정 관리자(이효숙)와 최종 결재자(원장)만 보고,
 // '승인관리 보기' 권한을 받은 직원도 볼 수 있다 (page.tsx에서 게이트).
-// 최종 승인·운영일지 결재는 최종 결재자(원장) 본인 또는 지정 관리자(Lee)가 대리로 할 수 있다.
+// 최종 승인·승인 취소는 최종 결재자(원장) 본인 또는 지정 관리자(Lee)가 대리로 할 수 있다.
 // 대리로 결재해도 도장은 원장 도장으로 찍힌다. 신청 반려는 신청 승인 권한자도 가능 (서버 RPC가 최종 판정).
 export default function Approvals({ requests, employees, me, settings, perm,
-  operationPending, operationError, canViewOperation,
+  operationPending, operationApproved, operationError, canViewOperation,
   documentPending, documentError, documentApprovals, onOpenDocument,
-  attachments, attachmentsError, overtimePending, overtimeError, onPrintOvertime,
+  attachments, attachmentsError, overtimePending, overtimeApproved, overtimeError, onPrintOvertime,
   onDecideRequest, onPrintRequest, onOpenOperation, reload, setMsg, canProxy }: any) {
   const [busy, setBusy] = useState("");
+  const [showApproved, setShowApproved] = useState(true);
   const isFinal = settings.final_approver_id === me.id;
   // 원장 본인 또는 지정 관리자(Lee)가 급할 때 대리로 최종 결재 (도장은 원장 도장)
   const canDecide = isFinal || !!canProxy;
@@ -26,6 +29,20 @@ export default function Approvals({ requests, employees, me, settings, perm,
   const pending = requests.filter((r: any) => r.status === "pending")
     .sort((a: any, b: any) => a.start_date.localeCompare(b.start_date)
       || String(a.created_at).localeCompare(String(b.created_at)));
+  // 승인 완료는 최근 승인한 것부터
+  const approvedRequests = requests.filter((r: any) => r.status === "approved")
+    .sort((a: any, b: any) => String(b.decided_at || b.start_date)
+      .localeCompare(String(a.decided_at || a.start_date)));
+  const approvedOperation = [...(operationApproved || [])]
+    .sort((a: any, b: any) => b.week_start.localeCompare(a.week_start));
+  const approvedDocuments = (documentApprovals || []).filter((d: any) => d.status === "approved")
+    .sort((a: any, b: any) => b.month.localeCompare(a.month)
+      || a.doc_type.localeCompare(b.doc_type));
+
+  const sqlHint = (error: any, fn: string) =>
+    new RegExp(`${fn}|schema cache|does not exist`, "i").test(error?.message || "")
+      ? "승인 취소 기능을 쓰려면 Supabase SQL Editor에서 승인취소 SQL을 실행해주세요"
+      : error.message;
 
   async function decideOperation(weekStart: string, approve: boolean) {
     if (!confirm(approve ? "이 주 운영일지를 승인할까요?" : "이 주 운영일지를 반려할까요?")) return;
@@ -66,15 +83,33 @@ export default function Approvals({ requests, employees, me, settings, perm,
     } finally { setBusy(""); }
   }
 
+  // 승인 취소: 승인 완료를 승인 대기로 되돌린다 (서버 RPC가 권한·잠금 최종 판정)
+  async function cancelApproval(key: string, fn: string, args: any,
+    confirmMsg: string, doneMsg: string) {
+    if (busy) return;
+    if (!confirm(confirmMsg)) return;
+    setBusy(key);
+    try {
+      const { error } = await supabase.rpc(fn, args);
+      if (error) { setMsg(sqlHint(error, fn)); return; }
+      setMsg(doneMsg);
+      reload();
+    } finally { setBusy(""); }
+  }
+
   // 초과근무 최종 확인(원장 도장): 검토(Lee)가 끝난 줄들을 직원·월 단위로
   // 한 번에 전체 확인 칸에 도장 찍는다
-  const overtimeGroups = Object.values((overtimePending || []).reduce(
+  const groupOvertime = (items: any[]) => Object.values((items || []).reduce(
     (acc: Record<string, any>, item: any) => {
       const k = `${item.employee_id}:${item.month}`;
       (acc[k] = acc[k] || { employee_id: item.employee_id, month: item.month,
         data: item.data, items: [] }).items.push(item);
       return acc;
     }, {})) as any[];
+  const overtimeGroups = groupOvertime(overtimePending);
+  const overtimeApprovedGroups = groupOvertime(overtimeApproved)
+    .sort((a: any, b: any) => b.month.localeCompare(a.month));
+  const range = (a: string, b: string) => a || b ? `${a || ""}~${b || ""}` : "-";
   async function confirmOvertimeAll(group: any) {
     const emp = empOf(group.employee_id);
     const [y, m] = group.month.split("-").map(Number);
@@ -95,6 +130,45 @@ export default function Approvals({ requests, employees, me, settings, perm,
     } finally { setBusy(""); }
   }
 
+  const requestBody = (r: any) => {
+    const emp = empOf(r.employee_id);
+    return <>
+      <b>{emp?.name || "직원"}</b> <span className="muted">{emp?.position}</span>
+      {" "}<span className="chip c-late">{TYPE_LABEL[r.type] || r.type}</span>
+      {r.status === "approved" && <>{" "}<span className="chip c-present">승인완료</span></>}
+      <div>{r.start_date} ({weekday(r.start_date)}) ~ {r.end_date} ({weekday(r.end_date)})
+        {" "}({r.days}일)
+        {r.start_time && r.end_time ? ` · ${r.start_time}~${r.end_time}` : ""}</div>
+      {r.reason && <div className="muted">{r.type === "trip" ? "출장목적" : "사유"}: {r.reason}</div>}
+      {r.handover && <div className="muted">인수인계: {r.handover}</div>}
+      {r.type === "trip" && <div className="muted">
+        출장지: {r.trip?.destination || "-"}
+        {r.trip?.calc ? ` · 여비 합계 ${won(r.trip.calc.total)}` : ""}</div>}
+      {r.type === "trip" &&
+        <AttachmentList attachments={(attachments || []).filter((a: any) => a.request_id === r.id)}
+          setMsg={setMsg} />}
+      <div className="muted">신청일 {fmtAt(r.created_at)}
+        {emp ? ` · 남은 연차 ${remainingLeave(emp, requests)}일` : ""}</div>
+      {r.status === "approved" && r.decided_at &&
+        <div className="muted">승인일 {fmtAt(r.decided_at)}
+          {r.decided_by && empOf(r.decided_by)
+            ? ` · ${empOf(r.decided_by).name} ${empOf(r.decided_by).position}` : ""}</div>}
+    </>;
+  };
+
+  const overtimeLines = (group: any) => group.items
+    .slice().sort((a: any, b: any) => a.date.localeCompare(b.date))
+    .map((item: any) => {
+      const e = item.entry || {};
+      const hours = actualHoursOf(e);
+      return <div key={item.date} className="muted">
+        {item.date} ({weekday(item.date)}) · 계획 {range(e.planStart, e.planEnd)}
+        {" "}· 인정 {range(e.recogStart, e.recogEnd)}
+        {hours !== null ? ` · 실적 ${hours}시간` : ""}
+        {(e.content || e.planContent) ? ` · ${e.content || e.planContent}` : ""}
+      </div>;
+    });
+
   return <div>
     <div className="card">
       <h3>승인관리</h3>
@@ -104,9 +178,16 @@ export default function Approvals({ requests, employees, me, settings, perm,
         <span className="chip c-late">출근부·근무상황부 결재 대기 {(documentPending || []).length}건</span>
         <span className="chip c-late">초과근무 확인 대기 {overtimeGroups.length}건</span>
       </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <span className="chip c-present">휴가·출장 승인완료 {approvedRequests.length}건</span>
+        <span className="chip c-present">운영일지 승인완료 {approvedOperation.length}건</span>
+        <span className="chip c-present">출근부·근무상황부 승인완료 {approvedDocuments.length}건</span>
+        <span className="chip c-present">초과근무 확인완료 {overtimeApprovedGroups.length}건</span>
+      </div>
       <p className="muted">최종 승인은 최종 결재자(원장)가 하고, 급할 때는 지정 관리자도 대리로 할 수 있어요 (도장은 원장 도장).
+        승인 완료된 서류는 아래에 따로 모아뒀고, 잘못 승인했으면 승인 취소로 승인 대기로 되돌릴 수 있어요.
         {canDecide ? " 승인·반려 버튼으로 바로 결재해주세요."
-          : " 승인 대기 건을 확인하는 화면이에요."}</p>
+          : " 승인 대기·승인 완료 건을 확인하는 화면이에요."}</p>
       {operationError && <p className="err">운영일지 결재 대기를 불러오지 못했어요.
         Supabase SQL Editor에서 migration.sql을 다시 실행한 뒤 새로고침해주세요.</p>}
       {documentError && <p className="err">월별 출근부·근무상황부 결재 대기를 불러오지 못했어요.
@@ -124,21 +205,7 @@ export default function Approvals({ requests, employees, me, settings, perm,
       const emp = empOf(r.employee_id);
       const docLocked = requestDocumentLocked(documentApprovals, r.start_date, r.end_date);
       return <div className="card" key={r.id}>
-        <b>{emp?.name || "직원"}</b> <span className="muted">{emp?.position}</span>
-        {" "}<span className="chip c-late">{TYPE_LABEL[r.type] || r.type}</span>
-        <div>{r.start_date} ({weekday(r.start_date)}) ~ {r.end_date} ({weekday(r.end_date)})
-          {" "}({r.days}일)
-          {r.start_time && r.end_time ? ` · ${r.start_time}~${r.end_time}` : ""}</div>
-        {r.reason && <div className="muted">{r.type === "trip" ? "출장목적" : "사유"}: {r.reason}</div>}
-        {r.handover && <div className="muted">인수인계: {r.handover}</div>}
-        {r.type === "trip" && <div className="muted">
-          출장지: {r.trip?.destination || "-"}
-          {r.trip?.calc ? ` · 여비 합계 ${won(r.trip.calc.total)}` : ""}</div>}
-        {r.type === "trip" &&
-          <AttachmentList attachments={(attachments || []).filter((a: any) => a.request_id === r.id)}
-            setMsg={setMsg} />}
-        <div className="muted">신청일 {fmtAt(r.created_at)}
-          {emp ? ` · 남은 연차 ${remainingLeave(emp, requests)}일` : ""}</div>
+        {requestBody(r)}
         {docLocked && <div className="muted">그 달 출근부·근무상황부가 결재 대기·승인 완료라
           서류 결재가 끝나거나 잠금이 해제된 뒤에 승인할 수 있어요</div>}
         <div className="row" style={{ marginTop: 8 }}>
@@ -219,22 +286,12 @@ export default function Approvals({ requests, employees, me, settings, perm,
         const emp = empOf(group.employee_id);
         const [y, m] = group.month.split("-").map(Number);
         const key = `overtime:${group.employee_id}:${group.month}`;
-        const range = (a: string, b: string) => a || b ? `${a || ""}~${b || ""}` : "-";
         return <div key={key} style={{ borderTop: "1px solid #f3e8d2", padding: "10px 0" }}>
           <b>{emp?.name || "직원"}</b> <span className="muted">{emp?.position}</span>
           {" "}{y}년 {m}월 초과근무 {group.items.length}줄
           {" "}<span className="chip c-present">검토 완료</span>
           {" "}<span className="chip c-late">확인 대기</span>
-          {group.items.map((item: any) => {
-            const e = item.entry || {};
-            const hours = actualHoursOf(e);
-            return <div key={item.date} className="muted">
-              {item.date} ({weekday(item.date)}) · 계획 {range(e.planStart, e.planEnd)}
-              {" "}· 인정 {range(e.recogStart, e.recogEnd)}
-              {hours !== null ? ` · 실적 ${hours}시간` : ""}
-              {(e.content || e.planContent) ? ` · ${e.content || e.planContent}` : ""}
-            </div>;
-          })}
+          {overtimeLines(group)}
           <div className="row" style={{ marginTop: 8 }}>
             <button onClick={() => onPrintOvertime(group.items[0])}>내역서 인쇄·PDF</button>
             {canDecide && <button className="primary" disabled={busy === key}
@@ -244,6 +301,118 @@ export default function Approvals({ requests, employees, me, settings, perm,
       })}
       {!canDecide && overtimeGroups.length > 0 &&
         <p className="muted">초과근무 최종 확인 도장은 최종 결재자(원장) 또는 대리 관리자만 찍을 수 있어요</p>}
+    </div>
+
+    <div className="card">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h3 style={{ margin: 0 }}>승인완료된 서류</h3>
+        <button aria-expanded={showApproved} onClick={() => setShowApproved(!showApproved)}>
+          {showApproved ? "접기" : "펼치기"}</button>
+      </div>
+      <p className="muted">최근 승인한 것부터 보여요. 승인 취소를 누르면 승인 대기로 돌아가서
+        다시 승인·반려할 수 있어요 (초과근무는 확인 대기로 돌아가요).</p>
+      {showApproved && <>
+        <h4>휴가·출장 승인완료 ({approvedRequests.length}건)</h4>
+        {approvedRequests.length === 0 && <p className="muted">승인 완료된 신청이 없어요</p>}
+        {approvedRequests.map((r: any) => {
+          const emp = empOf(r.employee_id);
+          const docLocked = requestDocumentLocked(documentApprovals, r.start_date, r.end_date);
+          const key = `cancel-request:${r.id}`;
+          return <div key={r.id} style={{ borderTop: "1px solid #f3e8d2", padding: "10px 0" }}>
+            {requestBody(r)}
+            {docLocked && <div className="muted">그 달 출근부·근무상황부가 결재 대기·승인 완료라
+              승인 취소를 할 수 없어요. 먼저 그 서류 결재를 반려하거나 잠금을 해제해주세요</div>}
+            <div className="row" style={{ marginTop: 8 }}>
+              <button onClick={() => onPrintRequest(r)}>신청서 인쇄·PDF</button>
+              {canDecide && <button disabled={docLocked || busy === key}
+                onClick={() => cancelApproval(key, "undo_request_approval", { p_id: r.id },
+                  `${emp?.name || ""}님 ${TYPE_LABEL[r.type] || r.type} 신청 승인을 취소하고 승인 대기로 되돌릴까요?`,
+                  "승인을 취소했어요. 승인 대기로 돌아갔어요")}>
+                {busy === key ? "취소 중…" : "승인 취소"}</button>}
+            </div>
+          </div>;
+        })}
+
+        <h4>운영일지 승인완료 ({approvedOperation.length}건)</h4>
+        {approvedOperation.length === 0 && !operationError &&
+          <p className="muted">승인 완료된 운영일지가 없어요</p>}
+        {approvedOperation.map((w: any) => {
+          const submitter = empOf(w.submitted_by);
+          const key = `cancel-operation:${w.week_start}`;
+          return <div key={w.week_start} style={{ borderTop: "1px solid #f3e8d2", padding: "10px 0" }}>
+            <b>{w.week_start} ({weekday(w.week_start)}) ~ {addDays(w.week_start, 5)} ({weekday(addDays(w.week_start, 5))})</b>
+            {" "}<span className="chip c-present">승인완료</span>
+            <div className="muted">
+              {submitter ? <><b>{submitter.name}</b> {submitter.position}님이 </> : ""}
+              {fmtAt(w.submitted_at)}에 결재 올렸어요
+              {w.decided_at ? ` · 승인일 ${fmtAt(w.decided_at)}` : ""}</div>
+            <div className="row" style={{ marginTop: 8 }}>
+              {canViewOperation &&
+                <button onClick={() => onOpenOperation(w.week_start)}>운영일지에서 보기</button>}
+              {canDecide && <button disabled={busy === key}
+                onClick={() => cancelApproval(key, "undo_operation_week_approval",
+                  { p_week_start: w.week_start },
+                  "이 주 운영일지 승인을 취소하고 결재 대기로 되돌릴까요?",
+                  "운영일지 승인을 취소했어요. 결재 대기로 돌아갔어요")}>
+                {busy === key ? "취소 중…" : "승인 취소"}</button>}
+            </div>
+          </div>;
+        })}
+
+        <h4>월별 출근부·근무상황부 승인완료 ({approvedDocuments.length}건)</h4>
+        {approvedDocuments.length === 0 && !documentError &&
+          <p className="muted">승인 완료된 출근부·근무상황부가 없어요</p>}
+        {approvedDocuments.map((doc: any) => {
+          const submitter = empOf(doc.submitted_by);
+          const label = DOCUMENT_LABEL[doc.doc_type as keyof typeof DOCUMENT_LABEL] || doc.doc_type;
+          const [y, m] = doc.month.split("-").map(Number);
+          const key = `cancel-document:${doc.doc_type}:${doc.month}`;
+          return <div key={key} style={{ borderTop: "1px solid #f3e8d2", padding: "10px 0" }}>
+            <b>{y}년 {m}월 {label}</b>
+            {" "}<span className="chip c-present">승인완료</span>
+            <div className="muted">
+              {submitter ? <><b>{submitter.name}</b> {submitter.position}님이 </> : ""}
+              {fmtAt(doc.submitted_at)}에 결재 올렸어요
+              {doc.decided_at ? ` · 승인일 ${fmtAt(doc.decided_at)}` : ""}</div>
+            <div className="row" style={{ marginTop: 8 }}>
+              <button onClick={() => onOpenDocument(doc.doc_type, doc.month)}>
+                {label}에서 보기</button>
+              {canDecide && <button disabled={busy === key}
+                onClick={() => cancelApproval(key, "undo_document_approval",
+                  { p_doc_type: doc.doc_type, p_month: doc.month },
+                  `${y}년 ${m}월 ${label} 승인을 취소하고 결재 대기로 되돌릴까요?`,
+                  `${label} 승인을 취소했어요. 결재 대기로 돌아갔어요`)}>
+                {busy === key ? "취소 중…" : "승인 취소"}</button>}
+            </div>
+          </div>;
+        })}
+
+        <h4>초과근무 확인완료 ({overtimeApprovedGroups.length}건)</h4>
+        {overtimeApprovedGroups.length === 0 && !overtimeError &&
+          <p className="muted">확인 완료된 초과근무가 없어요</p>}
+        {overtimeApprovedGroups.map((group: any) => {
+          const emp = empOf(group.employee_id);
+          const [y, m] = group.month.split("-").map(Number);
+          const key = `cancel-overtime:${group.employee_id}:${group.month}`;
+          return <div key={key} style={{ borderTop: "1px solid #f3e8d2", padding: "10px 0" }}>
+            <b>{emp?.name || "직원"}</b> <span className="muted">{emp?.position}</span>
+            {" "}{y}년 {m}월 초과근무 {group.items.length}줄
+            {" "}<span className="chip c-present">확인완료</span>
+            {overtimeLines(group)}
+            <div className="row" style={{ marginTop: 8 }}>
+              <button onClick={() => onPrintOvertime(group.items[0])}>내역서 인쇄·PDF</button>
+              {canDecide && <button disabled={busy === key}
+                onClick={() => cancelApproval(key, "unset_overtime_confirmed_all",
+                  { p_employee_id: group.employee_id, p_month: group.month },
+                  `${emp?.name || ""}님 ${y}년 ${m}월 초과근무 ${group.items.length}줄 확인 도장을 취소할까요?`,
+                  "초과근무 확인 도장을 취소했어요. 확인 대기로 돌아갔어요")}>
+                {busy === key ? "취소 중…" : "확인 취소"}</button>}
+            </div>
+          </div>;
+        })}
+        {!canDecide &&
+          <p className="muted">승인·확인 취소는 최종 결재자(원장) 또는 대리 관리자만 할 수 있어요</p>}
+      </>}
     </div>
   </div>;
 }
