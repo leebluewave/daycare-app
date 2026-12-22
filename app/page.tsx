@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DocumentApproval, Employee, LeaveRequest, POSITIONS, RequestAttachment, Settings, TYPE_LABEL, addDays, calcTrip,
   adminManager, documentLocked, findDocumentApproval, operationManager, remainingLeave, requestDays, SINGLE_DAY_TYPES,
@@ -67,23 +67,39 @@ export default function Home() {
   const [submitting, setSubmitting] = useState(false);
   const [showWorklogPreview, setShowWorklogPreview] = useState(true);
 
+  const loadBusyRef = useRef(false);
+  const loadAgainRef = useRef(false);
   const load = useCallback(async () => {
+    // 불러오는 중에 다시 불러오기를 눌러도 조회가 겹쳐서 서로 덮어쓰지 않게 한다.
+    if (loadBusyRef.current) { loadAgainRef.current = true; return; }
+    loadBusyRef.current = true;
     setLoading(true);
+    // 응답이 영원히 오지 않으면 오류 화면에서 다시 시도할 수 있게 25초에서 끊는다.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    const timeoutError = () => new Error(
+      "서버 응답이 늦어서 불러오기를 멈췄어요. 인터넷 연결을 확인하고 다시 불러오기를 눌러주세요.");
     try {
       // getUser()는 매번 인증 서버를 한 번 더 거친다. 저장된 세션을 먼저 읽고,
       // 실제 데이터 조회에서 서버(RLS)가 토큰을 검증하게 해서 첫 진입을 줄인다.
-      const { data: { session }, error: authError } = await supabase.auth.getSession();
+      const { data: { session }, error: authError } = await Promise.race([
+        supabase.auth.getSession(),
+        new Promise<never>((_, reject) => {
+          controller.signal.addEventListener("abort", () => reject(timeoutError()));
+        }),
+      ]);
       if (authError) setLoadError(`로그인 정보를 확인하지 못했어요: ${authError.message}`);
       const user = session?.user || null;
-      setUser(user); if (!user) { setLoading(false); return; }
+      setUser(user); if (!user) { return; }
       // 초대 코드 연결 전 선생님은 본인 행 하나만 확인한다. 예전에는 연결 화면이
       // 뜨기 전에도 출근·신청·첨부·초과근무 등 10개 조회를 모두 기다렸다.
       const mineRes = await supabase.from("employees").select("*")
-        .eq("auth_user_id", user.id).eq("active", true).maybeSingle();
+        .eq("auth_user_id", user.id).eq("active", true)
+        .abortSignal(controller.signal).maybeSingle();
+      if (controller.signal.aborted) throw timeoutError();
       if (mineRes.error) {
-        setLoadError(`연결 상태를 확인하지 못했어요: ${mineRes.error.message}`);
-        setSettings(DEFAULT_SETTINGS);
-        return;
+        // 연결 여부 자체를 확인 못 한 것이므로 초대 코드 화면이 아니라 오류 카드로 보낸다.
+        throw new Error(`연결 상태를 확인하지 못했어요: ${mineRes.error.message}`);
       }
       if (!mineRes.data) {
         setMe(null);
@@ -93,30 +109,31 @@ export default function Home() {
         return;
       }
       const [emp, set, req, att, du, pr, op, doc, ev, ot] = await Promise.all([
-        supabase.from("employees").select("*").eq("active", true).order("created_at"),
-        supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
-        supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
-        supabase.from("attendance").select("*"),
-        supabase.from("duty_assignments").select("*"),
-        supabase.from("employee_private").select("*"),
+        supabase.from("employees").select("*").eq("active", true).order("created_at").abortSignal(controller.signal),
+        supabase.from("settings").select("*").eq("id", 1).abortSignal(controller.signal).maybeSingle(),
+        supabase.from("leave_requests").select("*").order("created_at", { ascending: false }).abortSignal(controller.signal),
+        supabase.from("attendance").select("*").abortSignal(controller.signal),
+        supabase.from("duty_assignments").select("*").abortSignal(controller.signal),
+        supabase.from("employee_private").select("*").abortSignal(controller.signal),
         // 운영일지 결재 대기·승인 완료 (승인관리용). migration 재실행 전이면 status 열이 없어 오류가 나는데,
         // 그때는 승인관리 화면에만 안내를 띄우고 나머지는 정상 동작하게 한다.
         supabase.from("operation_weeks")
           .select("week_start,status,submitted_by,submitted_at,decided_by,decided_at")
-          .in("status", ["pending", "approved"]).order("week_start"),
+          .in("status", ["pending", "approved"]).order("week_start").abortSignal(controller.signal),
         // 월별 출근부·근무상황부 결재 상태. migration 재실행 전이면 표가 없어
         // 오류가 나는데, 그때는 해당 화면에만 안내를 띄우고 나머지는 정상 동작하게 한다.
         supabase.from("document_approvals")
           .select("doc_type,month,status,submitted_by,submitted_at,decided_by,decided_at")
-          .order("month"),
+          .order("month").abortSignal(controller.signal),
         // 출장 증빙서류 목록. migration 재실행 전이면 표가 없어 오류가 나는데,
         // 그때는 첨부 안내만 띄우고 나머지는 정상 동작하게 한다.
-        supabase.from("request_attachments").select("*").order("created_at"),
+        supabase.from("request_attachments").select("*").order("created_at").abortSignal(controller.signal),
         // 초과근무 확인 대기 (승인관리용). migration 재실행 전이면 표가 없어
         // 오류가 나는데, 그때는 승인관리·초과근무 화면에만 안내를 띄운다.
         supabase.from("overtime_months").select("employee_id,month,data,updated_at")
-          .order("month"),
+          .order("month").abortSignal(controller.signal),
       ]);
+      if (controller.signal.aborted) throw timeoutError();
       setOperationPending(op.error ? [] : (op.data || []).filter((w: any) => w.status === "pending"));
       setOperationApproved(op.error ? [] : (op.data || []).filter((w: any) => w.status === "approved"));
       setOperationPendingError(!!op.error);
@@ -144,21 +161,28 @@ export default function Home() {
       setPrivAll(pr.data || []);
       setPriv((pr.data || []).find((p:any)=>p.employee_id===mine?.id) || {});
     } catch (e: any) {
-      setLoadError(`데이터를 불러오지 못했어요: ${e?.message || e}. Supabase Data API가 켜져 있는지 확인한 뒤 새로고침해주세요.`);
-      setSettings(prev => prev || DEFAULT_SETTINGS);
+      // 실제 원인을 그대로 보여준다. 이미 불러온 화면이 있으면 그 화면을 유지하고
+      // 상단 안내로만 알리고, 첫 진입이면 아래 오류 카드가 뜬다.
+      setLoadError(e?.message || `데이터를 불러오지 못했어요: ${e}`);
     } finally {
+      clearTimeout(timer);
+      loadBusyRef.current = false;
       setLoading(false);
+      if (loadAgainRef.current) { loadAgainRef.current = false; load(); }
     }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (printNode) { const t=setTimeout(()=>window.print(),50); return ()=>clearTimeout(t); } }, [printNode]);
 
-  if (loading && !user && !settings) return <div className="wrap"><p>불러오는 중…</p></div>;
-  if (!user) return <Auth done={load} />;
+  // 로그인 직후에는 user가 먼저 잡히고 settings는 조회가 끝나야 잡힌다.
+  // 그 사이에 오류 카드를 띄우면 로그인할 때마다 오류가 뜬 것처럼 보인다.
+  if (loading && !settings) return <div className="wrap"><p>불러오는 중…</p></div>;
+  if (!user) return <Auth done={load} loadError={loadError} />;
   if (!settings) return <div className="wrap"><div className="card" style={{maxWidth:460,margin:"40px auto"}}>
     <h3>데이터를 불러오지 못했어요</h3>
     <p className="err">{loadError || "Supabase Data API가 켜져 있는지, migration.sql을 실행했는지 확인해주세요."}</p>
-    <div className="row"><button className="primary" onClick={load}>다시 불러오기</button>
+    <div className="row"><button className="primary" disabled={loading} onClick={load}>
+      {loading ? "불러오는 중…" : "다시 불러오기"}</button>
       <button onClick={async()=>{await supabase.auth.signOut(); location.reload();}}>로그아웃</button></div>
   </div></div>;
   if (!me) return <Join reload={load} loadError={loadError} />;
@@ -746,7 +770,7 @@ function Mine({ me, priv, reload, setMsg }: any) {
   </div>;
 }
 
-function Auth({ done }: any) {
+function Auth({ done, loadError }: any) {
   const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState<"" | "login" | "signup">("");
@@ -756,10 +780,16 @@ function Auth({ done }: any) {
     setMsg("");
     try {
       const cleanEmail = email.trim();
-      const { data, error } = signup
-        ? await supabase.auth.signUp({ email: cleanEmail, password: pw,
+      const authCall = signup
+        ? supabase.auth.signUp({ email: cleanEmail, password: pw,
             options: { emailRedirectTo: window.location.origin } })
-        : await supabase.auth.signInWithPassword({ email: cleanEmail, password: pw });
+        : supabase.auth.signInWithPassword({ email: cleanEmail, password: pw });
+      // 응답이 오지 않으면 버튼이 영원히 "로그인 중…"으로 멈추지 않게 끊는다.
+      const { data, error } = await Promise.race([
+        authCall,
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error(
+          "서버 응답이 늦어요. 인터넷 연결을 확인하고 다시 눌러주세요.")), 25000)),
+      ]);
       if (error) { setMsg(error.message); return; }
       // 이메일 확인을 끈 설정이면 가입 응답에 세션이 바로 들어온다.
       // 그때 다시 로그인 버튼을 누르게 하지 말고 초대 코드 화면으로 바로 넘긴다.
@@ -777,6 +807,7 @@ function Auth({ done }: any) {
       <h2 style={{margin:0,textAlign:"center"}}>충남경찰청어린이집 근태</h2>
       <img src="/sprout-logo.png" alt="벼싹 로고" style={{width:56,height:56,objectFit:"contain",flex:"none",marginLeft:3}} />
     </div>
+    {loadError && <p className="err">{loadError}</p>}
     <form onSubmit={e=>{e.preventDefault(); go(false);}}>
       <label>이메일</label>
       <input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} />
