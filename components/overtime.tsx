@@ -146,7 +146,7 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
           const key = d || `blank-${i}`;
           return [
             <tr key={`${key}-plan`}>
-              <td rowSpan={2}>{i + 1}</td>
+              <td rowSpan={2}>{i < OVERTIME_PRINT_SLOTS ? i + 1 : ""}</td>
               <th className="overtime-kind">계획</th>
               <td rowSpan={2}>{d ? Number(d.slice(8)) : ""}</td>
               <td rowSpan={2}>{d ? weekday(d) : ""}</td>
