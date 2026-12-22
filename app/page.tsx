@@ -1,10 +1,10 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { DocumentApproval, Employee, LeaveRequest, POSITIONS, RequestAttachment, Settings, TYPE_LABEL, addDays, calcTrip,
   adminManager, documentLocked, findDocumentApproval, operationManager, remainingLeave, requestDays, SINGLE_DAY_TYPES,
   requestDocumentLocked, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
-import { LeaveForm, MonthlySheet, TripForm, WorkLog } from "@/components/print";
+import { LeaveForm, MonthlySheet, OperationLog, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
 import Operation from "@/components/operation";
 import Schedule from "@/components/schedule";
@@ -172,7 +172,7 @@ export default function Home() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (printNode) { const t=setTimeout(()=>window.print(),50); return ()=>clearTimeout(t); } }, [printNode]);
+  useEffect(() => { if (printNode) { const t=setTimeout(()=>window.print(),200); return ()=>clearTimeout(t); } }, [printNode]);
 
   // 로그인 직후에는 user가 먼저 잡히고 settings는 조회가 끝나야 잡힌다.
   // 그 사이에 오류 카드를 띄우면 로그인할 때마다 오류가 뜬 것처럼 보인다.
@@ -364,12 +364,92 @@ export default function Home() {
     const { error } = await supabase.rpc("decide_request", { p_id: r.id, p_approve: approve });
     setMsg(error ? error.message : approve ? "승인했어요" : "반려했어요"); load();
   }
-  function printRequest(r: LeaveRequest) {
+  function requestFormNode(r: LeaveRequest) {
     const emp = empOf(r.employee_id);
-    setPrintNode(r.type === "trip"
+    return r.type === "trip"
       ? <TripForm req={r} emp={emp} approver={approver} settings={settings} />
       : <LeaveForm req={r} emp={emp} approver={approver} settings={settings}
-          priv={privAll.find((p:any)=>p.employee_id===r.employee_id) || (r.employee_id===me!.id ? priv : {})} />);
+          priv={privAll.find((p:any)=>p.employee_id===r.employee_id) || (r.employee_id===me!.id ? priv : {})} />;
+  }
+  function printRequest(r: LeaveRequest) { setPrintNode(requestFormNode(r)); }
+
+  // 기간 정해서 승인완료 서류 한 번에 뽑기 (승인관리에서 호출).
+  // 신청서(선생님 순서) → 초과근무(선생님 순서) → 운영일지(주 순서) →
+  // 출근부·근무상황부(월 순서)로 한 인쇄 작업에 이어 붙인다.
+  // 가로 양식은 globals.css의 .batch-print 규칙이 이름 있는 페이지로 돌려준다.
+  async function printBatch({ from, to, types }: any) {
+    const overlaps = (a: string, b: string) => a <= to && b >= from;
+    const monthOverlaps = (month: string) => {
+      const [y, m] = month.split("-").map(Number);
+      const last = new Date(y, m, 0).getDate();
+      return overlaps(`${month}-01`, `${month}-${String(last).padStart(2, "0")}`);
+    };
+    const empIndex = (id: string) => {
+      const i = employees.findIndex(e => e.id === id);
+      return i < 0 ? employees.length : i;
+    };
+    const nodes: any[] = [];
+
+    if (types.requests) {
+      requests.filter(r => r.status === "approved" && overlaps(r.start_date, r.end_date))
+        .sort((a, b) => empIndex(a.employee_id) - empIndex(b.employee_id)
+          || a.start_date.localeCompare(b.start_date)
+          || String(a.created_at).localeCompare(String(b.created_at)))
+        .forEach(r => nodes.push(<Fragment key={`req-${r.id}`}>
+          {requestFormNode(r)}</Fragment>));
+    }
+    if (types.overtime) {
+      const groups = new Map<string, any>();
+      overtimeApproved.forEach((item: any) => {
+        const k = `${item.employee_id}:${item.month}`;
+        if (!groups.has(k)) groups.set(k, item);
+      });
+      [...groups.values()].filter((item: any) => monthOverlaps(item.month))
+        .sort((a: any, b: any) => empIndex(a.employee_id) - empIndex(b.employee_id)
+          || a.month.localeCompare(b.month))
+        .forEach((item: any) => nodes.push(
+          <Fragment key={`ot-${item.employee_id}-${item.month}`}>
+            <OvertimePrint month={item.month} employee={empOf(item.employee_id)}
+              data={item.data} reviewer={manager} approver={approver} />
+          </Fragment>));
+    }
+    if (types.operation) {
+      // 운영일지 본문(data)은 승인관리 목록에 없어서 뽑을 때만 불러온다.
+      const { data: weeks, error } = await supabase.from("operation_weeks")
+        .select("week_start,data,status")
+        .eq("status", "approved")
+        .gte("week_start", addDays(from, -5)).lte("week_start", to)
+        .order("week_start");
+      if (error) {
+        setMsg(`운영일지를 불러오지 못해 일괄 뽑기를 멈췄어요: ${error.message}`);
+        return;
+      }
+      (weeks || []).filter((w: any) => overlaps(w.week_start, addDays(w.week_start, 5)))
+        .forEach((w: any) => nodes.push(
+          <Fragment key={`op-${w.week_start}`}>
+            <OperationLog weekStart={w.week_start} data={w.data || { days: {} }}
+              settings={settings} duty={duty} employees={employees}
+              approval={{ status: "approved", approver }} />
+          </Fragment>));
+    }
+    if (types.documents) {
+      documentApprovals.filter(d => d.status === "approved" && monthOverlaps(d.month))
+        .sort((a, b) => a.month.localeCompare(b.month)
+          || (a.doc_type === "monthly_attendance" ? -1 : 1))
+        .forEach(d => nodes.push(
+          <Fragment key={`doc-${d.doc_type}-${d.month}`}>
+            {d.doc_type === "monthly_attendance"
+              ? <MonthlySheet month={d.month} employees={employees}
+                  attendance={attendance} requests={requests} settings={settings}
+                  approver={approver}
+                  approval={docApprovalPrint("monthly_attendance", d.month)} />
+              : <WorkLog month={d.month} requests={requests} employees={employees}
+                  approver={approver} settings={settings}
+                  approval={docApprovalPrint("work_log", d.month)} />}
+          </Fragment>));
+    }
+    if (!nodes.length) { setMsg("이 기간에 뽑을 승인완료 서류가 없어요"); return; }
+    setPrintNode(<div className="batch-print">{nodes}</div>);
   }
 
   return <>
@@ -535,7 +615,7 @@ export default function Home() {
           onPrintOvertime={(item: any) => setPrintNode(
             <OvertimePrint month={item.month} employee={empOf(item.employee_id)}
               data={item.data} reviewer={manager} approver={approver} />)}
-          onDecideRequest={decide} onPrintRequest={printRequest}
+          onDecideRequest={decide} onPrintRequest={printRequest} onPrintBatch={printBatch}
           onOpenOperation={(w: string) => { setOperationWeek(w); setTab("operation"); }}
           reload={load} setMsg={setMsg} />
       : <div className="card">승인관리 보기 권한이 없어요</div>)}

@@ -501,3 +501,20 @@ button.overtime-review-btn { flex: none; min-width: 86px; font-weight: 700; }
 .overtime-preview .form-page { min-width: 780px; aspect-ratio: 210 / 297; }
 .overtime-preview .form-page + .form-page { margin-top: 16px; }
 @media print { .overtime-preview { overflow: visible; } }
+
+/* 기간 정해서 승인완료 서류 한 번에 뽑기: 세로 양식과 가로 양식(운영일지·월별
+   출근부)이 한 인쇄 작업에 섞여도 이름 있는 페이지로 방향을 나눈다.
+   각 양식 안의 이름 없는 @page 규칙보다 이름 있는 페이지 규칙이 우선한다. */
+@media print {
+  .batch-print .form-page { page: batch-portrait;
+    page-break-after: always; break-after: page; }
+  .batch-print .form-page.monthly-sheet,
+  .batch-print .form-page.op-week { page: batch-landscape; }
+  /* 초과근무는 25개 넘으면 여러 장인데, 마지막 장 뒤에도 다음 서류가 이어지면
+     페이지 나눔이 있어야 한다 (기존 :last-child 규칙을 여기서 덮는다) */
+  .batch-print .form-page.overtime-print { page: batch-portrait;
+    page-break-after: always; break-after: page; }
+  .batch-print > .form-page:last-child { page-break-after: auto; break-after: auto; }
+  @page batch-portrait { size: A4 portrait; margin: 0; }
+  @page batch-landscape { size: A4 landscape; margin: 0; }
+}
