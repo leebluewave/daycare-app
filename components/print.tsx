@@ -114,13 +114,25 @@ export function MonthlySheet({ month, employees, attendance, requests, settings,
 const [y, m] = month.split("-").map(Number);
 const days = eachDate(`${month}-01`, `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`);
 const dow = (d: string) => new Date(d + "T00:00:00").getDay();
-// 공휴일(쉬는 날): 고정 공휴일 + 설날·추석·부처님오신날·대체공휴일(2025~2027)
-const FIXED_HOLIDAYS = new Set(["01-01", "03-01", "05-05", "06-06", "08-15", "10-03", "10-09", "12-25"]);
-const LUNAR_HOLIDAYS = new Set([
-"2025-01-28", "2025-01-29", "2025-01-30", "2025-05-06", "2025-10-05", "2025-10-06", "2025-10-07", "2025-10-08",
-"2026-02-16", "2026-02-17", "2026-02-18", "2026-05-24", "2026-05-25", "2026-09-24", "2026-09-25", "2026-09-26",
-"2027-02-05", "2027-02-06", "2027-02-07", "2027-02-08", "2027-05-13", "2027-10-14", "2027-10-15", "2027-10-16"]);
-const isHoliday = (d: string) => FIXED_HOLIDAYS.has(d.slice(5)) || LUNAR_HOLIDAYS.has(d);
+// 공휴일(쉬는 날)과 이름: 고정 공휴일 + 설날·추석·부처님오신날·대체공휴일(2025~2027)
+// 노동절(5/1)·제헌절(7/17)은 2026년부터 공휴일
+const FIXED_HOLIDAYS: Record<string, string> = { "01-01": "신정", "03-01": "삼일절", "05-05": "어린이날",
+"06-06": "현충일", "08-15": "광복절", "10-03": "개천절", "10-09": "한글날", "12-25": "크리스마스" };
+const FIXED_HOLIDAYS_2026: Record<string, string> = { "05-01": "노동절", "07-17": "제헌절" };
+const DATED_HOLIDAYS: Record<string, string> = {
+"2025-01-28": "설날 연휴", "2025-01-29": "설날", "2025-01-30": "설날 연휴", "2025-03-03": "대체공휴일",
+"2025-05-05": "어린이날·부처님오신날", "2025-05-06": "대체공휴일",
+"2025-10-05": "추석 연휴", "2025-10-06": "추석", "2025-10-07": "추석 연휴", "2025-10-08": "대체공휴일",
+"2026-02-16": "설날 연휴", "2026-02-17": "설날", "2026-02-18": "설날 연휴", "2026-03-02": "대체공휴일",
+"2026-05-24": "부처님오신날", "2026-05-25": "대체공휴일", "2026-08-17": "대체공휴일",
+"2026-09-24": "추석 연휴", "2026-09-25": "추석", "2026-09-26": "추석 연휴", "2026-10-05": "대체공휴일",
+"2027-02-06": "설날 연휴", "2027-02-07": "설날", "2027-02-08": "설날 연휴", "2027-02-09": "대체공휴일",
+"2027-05-03": "대체공휴일", "2027-05-13": "부처님오신날", "2027-07-19": "대체공휴일",
+"2027-08-16": "대체공휴일", "2027-09-14": "추석 연휴", "2027-09-15": "추석", "2027-09-16": "추석 연휴",
+"2027-10-04": "대체공휴일", "2027-10-11": "대체공휴일", "2027-12-27": "대체공휴일" };
+const holidayName = (d: string) => DATED_HOLIDAYS[d] || FIXED_HOLIDAYS[d.slice(5)]
+|| (d >= "2026-01-01" ? FIXED_HOLIDAYS_2026[d.slice(5)] : "") || "";
+const isHoliday = (d: string) => !!holidayName(d);
 // 주말·공휴일 열은 머리글부터 아래 칸까지 쭈욱 같은 색 (일·공휴일 연분홍, 토 연파랑)
 const weekendCls = (d: string) => dow(d) === 0 || isHoliday(d)? " ms-sun": dow(d) === 6? " ms-sat": "";
 const clsOf = (type: string) => ({
@@ -142,6 +154,10 @@ if (req) return req.type === "trip"
 const a = attendance.find((x: any) => x.employee_id === empId && x.work_date === date);
 return a? { label: labelOf(a.status), cls: clsOf(a.status)}: { label: "", cls: ""};
 };
+const emps = sortEmployees(employees);
+// 공휴일 열은 세로로 합쳐 공휴일 이름을 세로 글씨로 적는다.
+// 그날 출근·휴가 표시가 있는 사람이 있으면 표시를 가리지 않게 합치지 않고 머리글에 이름을 적는다
+const mergedHoliday = (d: string) => !!holidayName(d) && !emps.some((e: Employee) => mark(e.id, d).label);
 const legend: [string, string][] = [["○ 출근", "ms-present"], ["△ 지각", "ms-late"], ["- 연차", "ms-annual"],
 ["오전/오후반차", "ms-half"], ["무급", "ms-unpaid"], ["경조", "ms-family"], ["병가", "ms-sick"],
 ["공가", "ms-official"], ["산전산후", "ms-family"], ["동그라미 안 출: 출장", "ms-trip"],
@@ -157,10 +173,17 @@ return <div className="form-page monthly-sheet">
 {days.map(d => <col key={d} />)}</colgroup><thead>
 <tr><th className="ms-head">직급</th><th className="ms-head">성명</th>
 {days.map(d => <th key={d} className={`ms-head${weekendCls(d)}`}>
-{Number(d.slice(8))}<br />{weekday(d)}</th>)}</tr></thead>
-<tbody>{sortEmployees(employees).map((e: Employee) => <tr key={e.id}>
+{Number(d.slice(8))}<br />{weekday(d)}
+{holidayName(d) && !mergedHoliday(d)
+? <><br /><span className="ms-holiday-head">{holidayName(d)}</span></> : ""}</th>)}</tr></thead>
+<tbody>{emps.map((e: Employee, row: number) => <tr key={e.id}>
 <td className="ms-pos">{e.position}</td><td className="ms-name">{e.name}</td>
-{days.map(d => { const mk = mark(e.id, d);
+{days.map(d => {
+if (mergedHoliday(d)) return row === 0
+? <td key={d} rowSpan={emps.length} className={`ms-holiday-cell${weekendCls(d)}`}>
+<span className="ms-holiday-name">{holidayName(d)}</span></td>
+: null;
+const mk = mark(e.id, d);
 return <td key={d} className={`${mk.cls}${weekendCls(d)}`}>
 {mk.trip? <span className="ms-trip-mark">출</span>: mk.label}</td>; })}</tr>)}</tbody>
 </table>
