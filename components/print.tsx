@@ -13,8 +13,8 @@ const peach = { background: "#f6c39a"} as const; // 운영일지 라벨 (살구)
 const peachLight = { background: "#fbe0cb"} as const;
 const grayBand = { background: "#eeeeee"} as const; // 출장신청서 띠 (기준 양식 연회색)
 
-function Approval({ emp, approver, approved, label = "담당", headStyle, nameText}: any) {
-return <table className="sheet approval"><colgroup><col style={{ width: 26 }} /><col /><col /></colgroup><tbody>
+export function Approval({ emp, approver, approved, label = "담당", headStyle, nameText, compact}: any) {
+return <table className={`sheet approval${compact? " approval-sm": ""}`}><colgroup><col style={{ width: 26 }} /><col /><col /></colgroup><tbody>
 <tr><th rowSpan={2} style={headStyle}>결<br/>재</th>
 <th style={headStyle}>{label}</th><th style={headStyle}>원장</th></tr>
 <tr><td className="approval-cell">{nameText? (emp?.name || ""): <Stamp emp={emp} small />}</td>
@@ -148,7 +148,10 @@ const legend: [string, string][] = [["○ 출근", "ms-present"], ["△ 지각",
 ["토요일", "ms-sat"], ["일요일·공휴일", "ms-sun"]];
 return <div className="form-page monthly-sheet">
 <style>{`@media print { @page { size: A4 landscape; margin: 0;}}`}</style>
+<div className="form-head doc-head">
 <h2 className="monthly-title">{settings.center_name} {y}년 {m}월 출근부</h2>
+<Approval approved={false} headStyle={{ background: "#fdf0c2"}} compact />
+</div>
 <table className="sheet monthly-table"><colgroup>
 <col className="ms-col-pos" /><col className="ms-col-name" />
 {days.map(d => <col key={d} />)}</colgroup><thead>
@@ -173,7 +176,10 @@ const empOf = (id: string) => employees.find((e: Employee) => e.id === id);
 const pad = Math.max(0, 15 - rows.length);
 return <div className="form-page">
 <style>{`@media print { @page { size: A4 portrait; margin: 0;}}`}</style>
-<h1 className="form-title" style={{ textAlign: "center", letterSpacing: 16, margin: "18px 0 22px"}}>근 무 상 황 부</h1>
+<div className="form-head doc-head">
+<h1 className="form-title" style={{ letterSpacing: 16}}>근 무 상 황 부</h1>
+<Approval approved={false} headStyle={blue} compact />
+</div>
 <table className="sheet form-table worklog"><colgroup>
 <col style={{ width: "9%"}} /><col style={{ width: "23%"}} /><col style={{ width: "9%"}} />
 <col style={{ width: "37%"}} /><col style={{ width: "11%"}} /><col style={{ width: "11%"}} /></colgroup>

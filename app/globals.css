@@ -71,6 +71,14 @@ table.sheet td.l, table.sheet th.l { text-align: left; }
 .form-title { font-size: 26px; margin: 10px 0 14px; color: #000; }
 table.sheet.approval { width: 150px; flex: none; margin-bottom: -1px; font-size: 11px; table-layout: fixed; }
 table.sheet.approval .approval-cell { height: 46px; }
+/* 월별 출근부·근무상황부 상단 결재 칸: 운영일지와 같은 틀, 조금 낮게 (근무표·연차대장은 결재 칸 없음) */
+table.sheet.approval.approval-sm .approval-cell { height: 36px; }
+.form-head.doc-head { align-items: center; margin-bottom: 6px; }
+.form-head.doc-head .form-title, .form-head.doc-head .monthly-title { flex: 1; text-align: center; margin: 0; }
+@media print {
+  /* 인쇄에서는 결재 칸 너비만큼 제목을 밀어 가운데 정렬을 맞춘다 */
+  .form-head.doc-head .form-title, .form-head.doc-head .monthly-title { padding-left: 150px; }
+}
 table.form-table { font-size: 13px; }
 table.form-table th, table.form-table td { border-color: #333; padding: 7px 8px; height: 30px; }
 table.form-table td.top, table.op-table td.top { vertical-align: top; }
