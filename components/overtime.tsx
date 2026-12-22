@@ -100,88 +100,93 @@ function TimeField({ value, disabled, onChange }: {
   </div>;
 }
 
-// 인쇄 양식은 날짜 25개 분량만 (Lee 요청): 쓴 날짜를 먼저 채우고 나머지는 빈 줄로 25개까지.
-// 쓴 날짜가 25개를 넘으면 그만큼 늘어난다 (내역이 잘리지 않게).
+// 인쇄 양식은 한 장에 날짜 25개씩 (Lee 요청): 쓴 날짜를 먼저 채우고 나머지는 빈 줄로 25개까지.
+// 쓴 날짜가 25개를 넘으면 다음 장으로 넘기고, 순번은 이어서 매긴다 (예: 26번부터 둘째 장).
+// 총 인정시간은 마지막 장에만 적는다.
 export const OVERTIME_PRINT_SLOTS = 25;
 export function OvertimePrint({ month, employee, data, reviewer, approver, onReviewToggle }: any) {
   const [y, m] = month.split("-").map(Number);
   const entries: Record<string, OvertimeEntry> = data?.entries || {};
   const usedDates = Object.keys(entries).filter(d => hasContent(entries[d])).sort();
-  const slotCount = Math.max(OVERTIME_PRINT_SLOTS, usedDates.length);
-  const slots: (string | null)[] = Array.from({ length: slotCount },
-    (_, i) => usedDates[i] ?? null);
-  return <div className="form-page overtime-print">
+  const pageCount = Math.max(1, Math.ceil(usedDates.length / OVERTIME_PRINT_SLOTS));
+  const pages = Array.from({ length: pageCount }, (_, page) =>
+    Array.from({ length: OVERTIME_PRINT_SLOTS },
+      (_, i) => usedDates[page * OVERTIME_PRINT_SLOTS + i] ?? null));
+  return <>
     <style>{`@media print { @page { size: A4 portrait; margin: 0; } }`}</style>
-    <h1 className="overtime-title">
-      {y}년 {m}월　초과근무 계획 및 내역서 [{positionLabel(employee)} {employee?.name || ""}]
-    </h1>
-    <table className="sheet overtime-table">
-      <colgroup>
-        <col style={{ width: "4%" }} /><col style={{ width: "4.4%" }} />
-        <col style={{ width: "5.8%" }} /><col style={{ width: "4.8%" }} />
-        <col style={{ width: "6.4%" }} />
-        <col style={{ width: "7.2%" }} /><col style={{ width: "7.2%" }} />
-        <col style={{ width: "7.2%" }} /><col style={{ width: "7.2%" }} />
-        <col style={{ width: "19.7%" }} /><col style={{ width: "6%" }} />
-        <col style={{ width: "7%" }} /><col style={{ width: "7%" }} />
-        <col style={{ width: "6.7%" }} />
-      </colgroup>
-      <thead>
-        <tr>
-          <th rowSpan={2}>순번</th>
-          <th rowSpan={2}>구분</th><th rowSpan={2}>일자</th><th rowSpan={2}>요일</th>
-          <th rowSpan={2}>출근<br />시간</th>
-          <th colSpan={2}>계획</th><th colSpan={2}>인정시간</th>
-          <th rowSpan={2}>근무내용</th>
-          <th rowSpan={2} className="overtime-head-small">실적<br />(인정)<br />시간</th>
-          <th rowSpan={2}>검토<br /><span className="overtime-head-sub">(사무원)</span></th>
-          <th rowSpan={2}>확인<br /><span className="overtime-head-sub">(원장)</span></th>
-          <th rowSpan={2}>비고</th>
-        </tr>
-        <tr><th>시간</th><th>시간</th><th>시간</th><th>시간</th></tr>
-      </thead>
-      <tbody>
-        {slots.flatMap((d, i) => {
-          const e = (d && entries[d]) || {};
-          const key = d || `blank-${i}`;
-          return [
-            <tr key={`${key}-plan`}>
-              <td rowSpan={2}>{i < OVERTIME_PRINT_SLOTS ? i + 1 : ""}</td>
-              <th className="overtime-kind">계획</th>
-              <td rowSpan={2}>{d ? Number(d.slice(8)) : ""}</td>
-              <td rowSpan={2}>{d ? weekday(d) : ""}</td>
-              <td rowSpan={2}>{e.clockIn || ""}</td>
-              <td>{e.planStart || ""}</td><td>{e.planEnd || ""}</td>
-              <td className="overtime-diag"></td><td className="overtime-diag"></td>
-              <td className="l overtime-content">{e.planContent || ""}</td>
-              <td rowSpan={2}>{fmtHours(actualHoursOf(e))}</td>
-              <td rowSpan={2} className="overtime-stamp-cell"
-                style={onReviewToggle && d ? { cursor: "pointer" } : undefined}
-                title={onReviewToggle && d ? "눌러서 검토 도장 찍기/지우기" : undefined}
-                onClick={onReviewToggle && d ? () => onReviewToggle(d) : undefined}>
-                {e.reviewed && reviewer
-                  ? <span className="overtime-stamp"><Stamp emp={reviewer} small /></span> : ""}</td>
-              <td rowSpan={2} className="overtime-stamp-cell">
-                {e.confirmed && approver
-                  ? <span className="overtime-stamp"><Stamp emp={approver} small /></span> : ""}</td>
-              <td rowSpan={2} className="l overtime-content">{e.note || ""}</td>
-            </tr>,
-            <tr key={`${key}-actual`}>
-              <th className="overtime-kind">내역</th>
-              <td className="overtime-diag"></td><td className="overtime-diag"></td>
-              <td>{e.recogStart || ""}</td><td>{e.recogEnd || ""}</td>
-              <td className="l overtime-content">{e.content || ""}</td>
-            </tr>,
-          ];
-        })}
-        <tr className="overtime-total-row">
-          <td colSpan={10} className="overtime-total-label">총 인정시간</td>
-          <td colSpan={2} className="overtime-total-value">{fmtHours(totalActualHours({ entries }))}</td>
-          <td colSpan={2}></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>;
+    {pages.map((slots, page) => <div key={page} className="form-page overtime-print">
+      <h1 className="overtime-title">
+        {y}년 {m}월　초과근무 계획 및 내역서 [{positionLabel(employee)} {employee?.name || ""}]
+      </h1>
+      <table className="sheet overtime-table">
+        <colgroup>
+          <col style={{ width: "4%" }} /><col style={{ width: "4.4%" }} />
+          <col style={{ width: "5.8%" }} /><col style={{ width: "4.8%" }} />
+          <col style={{ width: "6.4%" }} />
+          <col style={{ width: "7.2%" }} /><col style={{ width: "7.2%" }} />
+          <col style={{ width: "7.2%" }} /><col style={{ width: "7.2%" }} />
+          <col style={{ width: "19.7%" }} /><col style={{ width: "6%" }} />
+          <col style={{ width: "7%" }} /><col style={{ width: "7%" }} />
+          <col style={{ width: "6.7%" }} />
+        </colgroup>
+        <thead>
+          <tr>
+            <th rowSpan={2}>순번</th>
+            <th rowSpan={2}>구분</th><th rowSpan={2}>일자</th><th rowSpan={2}>요일</th>
+            <th rowSpan={2}>출근<br />시간</th>
+            <th colSpan={2}>계획</th><th colSpan={2}>인정시간</th>
+            <th rowSpan={2}>근무내용</th>
+            <th rowSpan={2} className="overtime-head-small">실적<br />(인정)<br />시간</th>
+            <th rowSpan={2}>검토<br /><span className="overtime-head-sub">(사무원)</span></th>
+            <th rowSpan={2}>확인<br /><span className="overtime-head-sub">(원장)</span></th>
+            <th rowSpan={2}>비고</th>
+          </tr>
+          <tr><th>시간</th><th>시간</th><th>시간</th><th>시간</th></tr>
+        </thead>
+        <tbody>
+          {slots.flatMap((d, i) => {
+            const seq = page * OVERTIME_PRINT_SLOTS + i + 1;
+            const e = (d && entries[d]) || {};
+            const key = d || `blank-${seq}`;
+            return [
+              <tr key={`${key}-plan`}>
+                <td rowSpan={2}>{seq}</td>
+                <th className="overtime-kind">계획</th>
+                <td rowSpan={2}>{d ? Number(d.slice(8)) : ""}</td>
+                <td rowSpan={2}>{d ? weekday(d) : ""}</td>
+                <td rowSpan={2}>{e.clockIn || ""}</td>
+                <td>{e.planStart || ""}</td><td>{e.planEnd || ""}</td>
+                <td className="overtime-diag"></td><td className="overtime-diag"></td>
+                <td className="l overtime-content">{e.planContent || ""}</td>
+                <td rowSpan={2}>{fmtHours(actualHoursOf(e))}</td>
+                <td rowSpan={2} className="overtime-stamp-cell"
+                  style={onReviewToggle && d ? { cursor: "pointer" } : undefined}
+                  title={onReviewToggle && d ? "눌러서 검토 도장 찍기/지우기" : undefined}
+                  onClick={onReviewToggle && d ? () => onReviewToggle(d) : undefined}>
+                  {e.reviewed && reviewer
+                    ? <span className="overtime-stamp"><Stamp emp={reviewer} small /></span> : ""}</td>
+                <td rowSpan={2} className="overtime-stamp-cell">
+                  {e.confirmed && approver
+                    ? <span className="overtime-stamp"><Stamp emp={approver} small /></span> : ""}</td>
+                <td rowSpan={2} className="l overtime-content">{e.note || ""}</td>
+              </tr>,
+              <tr key={`${key}-actual`}>
+                <th className="overtime-kind">내역</th>
+                <td className="overtime-diag"></td><td className="overtime-diag"></td>
+                <td>{e.recogStart || ""}</td><td>{e.recogEnd || ""}</td>
+                <td className="l overtime-content">{e.content || ""}</td>
+              </tr>,
+            ];
+          })}
+          {page === pages.length - 1 && <tr className="overtime-total-row">
+            <td colSpan={10} className="overtime-total-label">총 인정시간</td>
+            <td colSpan={2} className="overtime-total-value">{fmtHours(totalActualHours({ entries }))}</td>
+            <td colSpan={2}></td>
+          </tr>}
+        </tbody>
+      </table>
+    </div>)}
+  </>;
 }
 
 export default function Overtime({ me, employees, canProxy, isFinalApprover,

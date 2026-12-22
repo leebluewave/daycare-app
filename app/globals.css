@@ -450,9 +450,12 @@ table.overtime-table td.overtime-total-label { text-align: right; padding-right:
   border-right: 0; }
 table.overtime-table td.overtime-total-value { font-weight: 700; font-size: 12px; }
 @media print {
+  /* 한 장에 25개씩: 25개를 넘으면 다음 장으로 넘긴다 (순번은 이어짐) */
   .form-page.overtime-print { height: 100vh; max-height: 100vh; overflow: hidden;
     padding: 6mm 8mm 5mm; page: overtime-portrait;
-    page-break-inside: avoid; break-inside: avoid; }
+    page-break-inside: avoid; break-inside: avoid;
+    page-break-after: always; break-after: page; }
+  .form-page.overtime-print:last-child { page-break-after: auto; break-after: auto; }
   @page overtime-portrait { size: A4 portrait; margin: 0; }
   .overtime-print .overtime-title { flex: none; }
   table.overtime-table { flex: 1 1 auto; min-height: 0; height: 100%; }
@@ -474,4 +477,5 @@ button.overtime-entry-open { display: flex; flex: 1; min-width: 0; align-items: 
 button.overtime-review-btn { flex: none; min-width: 86px; font-weight: 700; }
 /* 미리보기도 A4 세로 비율로 보여줘 칸 높이가 인쇄와 같게 보이게 */
 .overtime-preview .form-page { min-width: 780px; aspect-ratio: 210 / 297; }
+.overtime-preview .form-page + .form-page { margin-top: 16px; }
 @media print { .overtime-preview { overflow: visible; } }
