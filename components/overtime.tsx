@@ -117,16 +117,18 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
     </h1>
     <table className="sheet overtime-table">
       <colgroup>
-        <col style={{ width: "4.8%" }} /><col style={{ width: "6.2%" }} />
-        <col style={{ width: "5.2%" }} /><col style={{ width: "6.8%" }} />
+        <col style={{ width: "4%" }} /><col style={{ width: "4.4%" }} />
+        <col style={{ width: "5.8%" }} /><col style={{ width: "4.8%" }} />
+        <col style={{ width: "6.4%" }} />
         <col style={{ width: "7.2%" }} /><col style={{ width: "7.2%" }} />
         <col style={{ width: "7.2%" }} /><col style={{ width: "7.2%" }} />
-        <col style={{ width: "21.5%" }} /><col style={{ width: "6%" }} />
+        <col style={{ width: "19.7%" }} /><col style={{ width: "6%" }} />
         <col style={{ width: "7%" }} /><col style={{ width: "7%" }} />
         <col style={{ width: "6.7%" }} />
       </colgroup>
       <thead>
         <tr>
+          <th rowSpan={2}>순번</th>
           <th rowSpan={2}>구분</th><th rowSpan={2}>일자</th><th rowSpan={2}>요일</th>
           <th rowSpan={2}>출근<br />시간</th>
           <th colSpan={2}>계획</th><th colSpan={2}>인정시간</th>
@@ -144,6 +146,7 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
           const key = d || `blank-${i}`;
           return [
             <tr key={`${key}-plan`}>
+              <td rowSpan={2}>{i + 1}</td>
               <th className="overtime-kind">계획</th>
               <td rowSpan={2}>{d ? Number(d.slice(8)) : ""}</td>
               <td rowSpan={2}>{d ? weekday(d) : ""}</td>
@@ -172,7 +175,7 @@ export function OvertimePrint({ month, employee, data, reviewer, approver, onRev
           ];
         })}
         <tr className="overtime-total-row">
-          <td colSpan={9} className="overtime-total-label">총 인정시간</td>
+          <td colSpan={10} className="overtime-total-label">총 인정시간</td>
           <td colSpan={2} className="overtime-total-value">{fmtHours(totalActualHours({ entries }))}</td>
           <td colSpan={2}></td>
         </tr>
