@@ -15,6 +15,7 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
   const [inviteCode, setInviteCode] = useState("");
   const [inviteFor, setInviteFor] = useState("");
   const [issuing, setIssuing] = useState("");
+  const [bulkPermBusy, setBulkPermBusy] = useState("");
   const inviteRef = useRef<HTMLDivElement>(null);
   const [set, setSet] = useState<Settings>(settings);
 
@@ -30,6 +31,42 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
     setMsg(error ? error.message : "저장했어요");
     if (!error) { setForm({ name:"", position:"보육교사", work_start_date:"", leave_generated:0,
       leave_used_before:0, permissions:{...blankPerms} }); reload(); }
+  }
+  // 권한 일괄 설정: 권한 하나를 전체 직원에게 한 번에 켜거나 끈다.
+  // '직원·설정 관리'를 끌 때는 본인 것만 남긴다 — 본인까지 끄면 관리자 화면에
+  // 다시 들어갈 수 없어서 잠기기 때문이다.
+  async function setPermForAll(key: string, label: string, value: boolean) {
+    const targets = employees.filter((e: Employee) =>
+      !!e.permissions?.[key as keyof typeof blankPerms] !== value
+      && !(key === "staff" && !value && e.id === me?.id));
+    if (!targets.length) { setMsg(`'${label}' 권한은 이미 전체 직원에게 ${value ? "켜져" : "꺼져"} 있어요`); return; }
+    const warn = key === "staff" && value
+      ? "\n\n주의: 전원이 직원 등록·설정 변경까지 할 수 있게 돼요."
+      : key === "staff" && !value
+      ? "\n\n내 '직원·설정 관리' 권한은 관리자 화면에 계속 들어갈 수 있게 그대로 둬요."
+      : (key === "approve" || key === "approvals") && value
+      ? "\n\n주의: 승인 관련 권한이라 전원이 볼 수 있게 돼요."
+      : "";
+    if (!confirm(`전체 직원 ${employees.length}명에게 '${label}' 권한을 ${value ? "켤까요" : "끌까요"}?`
+      + ` (바뀌는 직원 ${targets.length}명)${warn}`)) return;
+    setBulkPermBusy(`${key}:${value}`); setMsg("");
+    const results = await Promise.all(targets.map(async (e: Employee) => {
+      const { error } = await supabase.from("employees")
+        .update({ permissions: { ...blankPerms, ...e.permissions, [key]: value } })
+        .eq("id", e.id);
+      return { e, error };
+    }));
+    const failed = results.filter(r => r.error);
+    const done = results.length - failed.length;
+    // 수정 중인 직원이 바뀌었으면 폼 체크박스도 맞춰둔다 (옛 값으로 덮어쓰지 않게)
+    if (form.id && results.some(r => r.e.id === form.id && !r.error)) {
+      setForm({ ...form, permissions: { ...form.permissions, [key]: value } });
+    }
+    setBulkPermBusy("");
+    setMsg(failed.length
+      ? `'${label}' 권한 ${value ? "켜기" : "끄기"}: ${done}명 적용, ${failed.length}명 실패 (${failed[0].error?.message})`
+      : `전체 직원에게 '${label}' 권한을 ${value ? "켰어요" : "껐어요"} (${done}명 변경)`);
+    reload();
   }
   async function saveBulk() {
     const rows: any[] = [];
@@ -118,6 +155,27 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         교사 근무시간 안내는 모든 교직원이 볼 수 있고, 수정은 지정 관리자(이효숙)와
         '교사 근무시간 안내 수정'을 체크한 담당 교사만 할 수 있어요.</p>
       <button className="primary" onClick={saveEmployee}>{form.id ? "수정 저장" : "직원 등록"}</button>
+    </div>
+
+    <div className="card"><h3>권한 일괄 설정</h3>
+      <p className="muted">권한마다 전체 직원({employees.length}명)에게 한 번에 켜거나 끌 수 있어요.
+        예를 들어 '내 연차대장 보기'를 모두 켜면 선생님 전원이 자기 연차만 볼 수 있어요.
+        '직원·설정 관리'를 모두 끌 때도 내 권한은 관리자 화면에 계속 들어갈 수 있게 그대로 남아요.</p>
+      {PERMS.map(([k,label])=>{
+        const onCount = employees.filter((e:Employee)=>!!e.permissions?.[k]).length;
+        const canOff = employees.some((e:Employee)=>!!e.permissions?.[k]
+          && !(k === "staff" && e.id === me?.id));
+        const busyOn = bulkPermBusy === `${k}:true`, busyOff = bulkPermBusy === `${k}:false`;
+        return <div key={k} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
+          <span><b>{label}</b> <span className="muted">{onCount}/{employees.length}명 켜짐</span></span>
+          <span className="row">
+            <button disabled={!!bulkPermBusy || onCount === employees.length}
+              onClick={()=>setPermForAll(k, label, true)}>{busyOn ? "적용 중…" : "모두 켜기"}</button>
+            <button disabled={!!bulkPermBusy || !canOff}
+              onClick={()=>setPermForAll(k, label, false)}>{busyOff ? "적용 중…" : "모두 끄기"}</button>
+          </span>
+        </div>;
+      })}
     </div>
 
     <div className="card"><h3>일괄 등록</h3>
