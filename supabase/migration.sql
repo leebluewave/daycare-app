@@ -246,13 +246,14 @@ drop policy if exists attendance_select on public.attendance;
 create policy attendance_select on public.attendance for select to authenticated using (
   employee_id = public.my_employee_id() or public.has_perm('attendance') or public.has_perm('staff')
   or public.has_perm('approvals') or public.is_admin_manager() or public.is_final_approver());
+-- 출근 체크는 다음날 등 미래 날짜도 미리 할 수 있다 (연차 당일에 다시 체크하지 않도록).
 drop policy if exists attendance_insert on public.attendance;
 create policy attendance_insert on public.attendance for insert to authenticated with check (
-  (employee_id = public.my_employee_id() and work_date <= current_date) or public.is_admin_manager());
+  employee_id = public.my_employee_id() or public.is_admin_manager());
 drop policy if exists attendance_update on public.attendance;
 create policy attendance_update on public.attendance for update to authenticated
   using (employee_id = public.my_employee_id() or public.is_admin_manager())
-  with check ((employee_id = public.my_employee_id() and work_date <= current_date) or public.is_admin_manager());
+  with check (employee_id = public.my_employee_id() or public.is_admin_manager());
 drop policy if exists attendance_delete on public.attendance;
 create policy attendance_delete on public.attendance for delete to authenticated
   using (employee_id = public.my_employee_id() or public.is_admin_manager());

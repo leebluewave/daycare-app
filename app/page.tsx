@@ -230,15 +230,21 @@ export default function Home() {
   const myAtt = attendance.find(a => a.employee_id === target.id && a.work_date === date);
 
   async function setStatus(status: string | null) {
+    // 연차 당일에 다시 들어오기 귀찮지 않게 다음날 등 미래 날짜도 미리 체크할 수 있다.
+    const future = date > todayStr();
     if (status === null) {
       const { error } = await supabase.from("attendance").delete()
         .eq("employee_id", target.id).eq("work_date", date);
       if (error) setMsg(error.message);
+      else if (future) setMsg(`${date} 체크를 지웠어요`);
     } else {
       const { error } = await supabase.from("attendance")
         .upsert({ employee_id: target.id, work_date: date, status });
       if (error) setMsg(error.message);
-      else if (target.id !== me!.id) setMsg(`${target.name}님 ${status==="present"?"출근":"지각"}으로 체크했어요`);
+      else if (target.id !== me!.id)
+        setMsg(`${target.name}님 ${date} ${status==="present"?"출근":"지각"}으로 ${future ? "미리 " : ""}체크했어요`);
+      else if (future)
+        setMsg(`${date} ${status==="present"?"출근":"지각"}으로 미리 체크했어요`);
     }
     load();
   }
@@ -360,11 +366,14 @@ export default function Home() {
     {tab === "today" && <div className="card">
       <div className="row">
         <button onClick={()=>setDate(addDays(date,-1))}>← 전날</button>
-        <input type="date" style={{width:170}} max={todayStr()} value={date} onChange={e=>setDate(e.target.value)} />
-        <button disabled={date>=todayStr()} onClick={()=>setDate(addDays(date,1))}>다음날 →</button>
+        <input type="date" style={{width:170}} value={date}
+          onChange={e=>{ if (e.target.value) setDate(e.target.value); }} />
+        <button onClick={()=>setDate(addDays(date,1))}>다음날 →</button>
         {date!==todayStr() && <button onClick={()=>setDate(todayStr())}>오늘로 돌아가기</button>}
       </div>
       <h3>{date} ({weekday(date)}) 출근 체크</h3>
+      {date > todayStr() &&
+        <p className="muted">아직 오지 않은 날이에요. 출근·지각·연차·반차·당직을 미리 체크할 수 있어요.</p>}
       {canProxy && <div className="row" style={{alignItems:"center"}}>
         <label style={{margin:0}}>관리 대상</label>
         <select style={{width:220}} value={target.id} onChange={e=>setTargetId(e.target.value)}>
