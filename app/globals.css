@@ -417,11 +417,15 @@ button.overtime-entry { display: flex; width: 100%; align-items: center; gap: 10
 .overtime-entry-badges { flex: none; display: flex; gap: 4px; }
 /* 인쇄 양식: Lee가 준 양식 그대로 A4 세로 한 장, 머리글 연노랑, 흰 종이 고정.
    날짜마다 계획/내역 두 줄, 사선 칸은 계획 줄의 인정시간·내역 줄의 계획 칸 */
-.overtime-print { padding: 7mm 8mm 6mm; }
+.overtime-print { padding: 6mm 8mm 5mm; display: flex; flex-direction: column; }
 .overtime-title { text-align: center; font-size: 17px; margin: 2px 0 10px; color: #000;
-  letter-spacing: .02em; white-space: nowrap; }
+  letter-spacing: .02em; white-space: nowrap; flex: none; }
+/* 칸 높이를 준 양식처럼 키워 표가 A4 한 장 높이를 꽉 채우게 한다 (미리보기·인쇄 공통) */
 table.overtime-table { table-layout: fixed; width: 100%; font-size: 9.5px;
+  flex: 1 1 auto; min-height: 0; height: 100%;
   background: #fff !important; color: #000 !important; border: 1.5px solid #333; }
+table.overtime-table thead tr { height: 3.2%; }
+table.overtime-table tbody tr { height: 1.82%; }
 table.overtime-table th, table.overtime-table td {
   border: 1px solid #333; padding: 1px 2px; line-height: 1.2;
   white-space: nowrap; overflow: hidden; }
@@ -440,13 +444,14 @@ table.overtime-table td.overtime-stamp-cell { padding: 0; }
   width: 27px; height: 27px; }
 .overtime-stamp .stamp-sm { width: 27px; height: 27px; font-size: 8px;
   padding: 2px; border-width: 1.2px; }
-table.overtime-table tr.overtime-total-row td { height: 22px; font-size: 11px; }
+table.overtime-table tbody tr.overtime-total-row { height: 2.6%; }
+table.overtime-table tr.overtime-total-row td { font-size: 11px; }
 table.overtime-table td.overtime-total-label { text-align: right; padding-right: 14px;
   border-right: 0; }
 table.overtime-table td.overtime-total-value { font-weight: 700; font-size: 12px; }
 @media print {
   .form-page.overtime-print { height: 100vh; max-height: 100vh; overflow: hidden;
-    padding: 7mm 8mm 6mm; page: overtime-portrait;
+    padding: 6mm 8mm 5mm; page: overtime-portrait;
     page-break-inside: avoid; break-inside: avoid; }
   @page overtime-portrait { size: A4 portrait; margin: 0; }
   .overtime-print .overtime-title { flex: none; }
@@ -467,5 +472,6 @@ button.overtime-entry-open { display: flex; flex: 1; min-width: 0; align-items: 
   text-align: left; background: #fdf6e7 !important; border: 1px solid #ecdcbd;
   border-radius: 12px; padding: 10px 12px; min-height: 52px; }
 button.overtime-review-btn { flex: none; min-width: 86px; font-weight: 700; }
-.overtime-preview .form-page { min-width: 780px; }
+/* 미리보기도 A4 세로 비율로 보여줘 칸 높이가 인쇄와 같게 보이게 */
+.overtime-preview .form-page { min-width: 780px; aspect-ratio: 210 / 297; }
 @media print { .overtime-preview { overflow: visible; } }
