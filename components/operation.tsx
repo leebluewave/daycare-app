@@ -139,7 +139,6 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
           {dayDate !== todayStr() && <button onClick={() => pickDay(todayStr())}>오늘로 돌아가기</button>}
         </>}
         <button disabled={locked} onClick={() => autofill()}>미세먼지 불러오기</button>
-        <button className="primary" disabled={locked} onClick={save}>저장</button>
         <button onClick={() => setPrint(mode === "day"
           ? <OperationLogDay date={dayDate} data={data} settings={settings} duty={duty} employees={employees} approval={{ status, approver }} />
           : <OperationLog weekStart={week} data={data} settings={settings} duty={duty} employees={employees} approval={{ status, approver }} />)}>
@@ -223,11 +222,15 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
         <label>{slot === "morning" ? "오전 당직" : "오후 당직"}</label>
         <div className="row">{duty.filter((x:any)=>x.work_date===d&&x.slot===slot)
           .map((x:any)=>employees.find((e:any)=>e.id===x.employee_id)).filter(Boolean)
-          .map((e:any)=><span key={e.id}><b>{e.name}</b> <span className="muted">{e.position}</span>(인) <Stamp emp={e} /></span>)}
+          .map((e:any)=><span key={e.id}><b>{e.name}</b> <span className="muted">{e.position}</span> <Stamp emp={e} /></span>)}
           {duty.filter((x:any)=>x.work_date===d&&x.slot===slot).length === 0 &&
             <span className="muted">없음</span>}</div>
       </div>)}
       </fieldset>
     </div>)}
+    <div className="operation-save-bar">
+      {msg && <span className="operation-save-msg">{msg}</span>}
+      <button className="primary operation-save-button" disabled={locked} onClick={save}>저장</button>
+    </div>
   </div>;
 }

@@ -59,7 +59,7 @@ return <div className="form-page">
 <tr><td colSpan={6} className="form-foot">
 <p>상기와 같이 휴가를 신청하오니 허락하여 주시기 바랍니다.</p>
 <p>{fmtDate(req.created_at?.slice(0, 10))}</p>
-<p className="sign-line">신 청 인:　{emp?.name} (인) <Stamp emp={emp} small /></p>
+<p className="sign-line">신 청 인:　{emp?.name} {emp? <Stamp emp={emp} small />: "(인)"}</p>
 </td></tr>
 </tbody></table>
 </div>;
@@ -104,7 +104,7 @@ return <div className="form-page trip-page">
 <tr className="trip-r-foot"><td colSpan={9} className="form-foot trip-foot">
 <p className="l">「공무원여비규정」제16조 제1항 및 <u>제2항</u>의 규정에 의하여 관계서류를 첨부하여 위와 같이<br />여비의 정산을 신청합니다.</p>
 <p className="trip-foot-date">{fmtDate(req.created_at?.slice(0, 10))}</p>
-<p className="sign-line">신청인 성명　{emp?.name} (인) <Stamp emp={emp} small /></p>
+<p className="sign-line">신청인 성명　{emp?.name} {emp? <Stamp emp={emp} small />: "(인)"}</p>
 </td></tr>
 </tbody></table>
 </div>;
