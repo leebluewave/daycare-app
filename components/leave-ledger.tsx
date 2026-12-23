@@ -371,7 +371,7 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
                 {r.next.carryIn<0 && <div className="ledger-carry">
                   기준 {r.next.baseGenerated}개 − 마이너스 이월 {-r.next.carryIn}일 차감</div>}
                 <div className="muted">{r.next.period_start} ~ {r.next.period_end}
-                  {r.next.years>0 && <> · 근속 {r.next.years}년 기준</>}</div>
+                  {r.next.years>0 && <> · {r.next.years+1}년차 기준</>}</div>
               </div>
             : <div className="ledger-next"><span className="muted">
                 입사일이 없어 다음 기간 생성 개수를 계산할 수 없어요.</span></div>}
