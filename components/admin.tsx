@@ -222,51 +222,70 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
           {inviteCode && <button onClick={async()=>{ try{ await navigator.clipboard.writeText(inviteCode); setMsg(`초대 코드만 복사했어요: ${inviteCode}`); }catch{ setMsg("복사가 안 되면 코드를 길게 눌러 직접 복사해주세요"); } }}>코드만 복사</button>}
         </div>
         {inviteCode && <p className="muted" style={{marginTop:6}}>초대 코드: <b>{inviteCode}</b></p>}</div>}
-      {employees.map((e:Employee)=><div key={e.id} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
-        <span><b>{e.name}</b> <span className="muted">{e.position}</span> · 남은 연차 {remainingLeave(e, requests)}일
-          {e.auth_user_id ? " · 가입 완료" : " · 미가입"} · {e.stamp_image ? "도장 이미지 있음" : "자동 도장"}</span>
-        <span className="row">
+      <div className="admin-summary">
+        <span>전체 {employees.length}명</span>
+        <span>가입 완료 {employees.filter((e:Employee)=>e.auth_user_id).length}명</span>
+        <span>미가입 {employees.filter((e:Employee)=>!e.auth_user_id).length}명</span>
+      </div>
+      <div className="admin-emp-list">
+      {employees.map((e:Employee)=><div key={e.id} className="admin-emp">
+        <div className="admin-emp-head"><b>{e.name}</b><span className="admin-pos">{e.position}</span></div>
+        <div className="admin-emp-meta">
+          <span className="admin-tag leave">남은 연차 {remainingLeave(e, requests)}일</span>
+          <span className={`admin-tag ${e.auth_user_id ? "joined" : "notjoined"}`}>{e.auth_user_id ? "가입 완료" : "미가입"}</span>
+          <span className="admin-tag">{e.stamp_image ? "도장 이미지 있음" : "자동 도장"}</span>
+        </div>
+        <div className="admin-emp-actions">
           <button onClick={()=>editEmployee(e)}>수정</button>
           <button disabled={issuing===e.id} onClick={()=>issue(e)}>{issuing===e.id ? "발급 중…" : "초대 코드 발급"}</button>
-          <button onClick={async()=>{ if(confirm(`${e.name} ${e.position} 직원을 지울까요? 기록도 함께 지워져요`)) {
+          <button className="danger" onClick={async()=>{ if(confirm(`${e.name} ${e.position} 직원을 지울까요? 기록도 함께 지워져요`)) {
             const {error}=await supabase.from("employees").delete().eq("id",e.id);
             setMsg(error?error.message:"지웠어요"); reload(); }}}>삭제</button>
-        </span></div>)}
+        </div></div>)}
+      </div>
     </AdminSection>
 
     <AdminSection title="권한 일괄 설정" open={!!openSections.perms} onToggle={()=>toggleSection("perms")}>
       <p className="muted">권한마다 전체 직원({employees.length}명)에게 한 번에 켜거나 끌 수 있어요.
         예를 들어 '내 연차대장 보기'를 모두 켜면 선생님 전원이 자기 연차만 볼 수 있어요.
         '직원·설정 관리'를 모두 끌 때도 내 권한은 관리자 화면에 계속 들어갈 수 있게 그대로 남아요.</p>
+      <div className="admin-perm-list">
       {PERMS.map(([k,label])=>{
         const onCount = employees.filter((e:Employee)=>!!e.permissions?.[k]).length;
         const canOff = employees.some((e:Employee)=>!!e.permissions?.[k]
           && !(k === "staff" && e.id === me?.id));
         const busyOn = bulkPermBusy === `${k}:true`, busyOff = bulkPermBusy === `${k}:false`;
-        return <div key={k} className="row" style={{justifyContent:"space-between",borderBottom:"1px solid #f3e8d2",padding:"8px 0"}}>
-          <span><b>{label}</b> <span className="muted">{onCount}/{employees.length}명 켜짐</span></span>
-          <span className="row">
+        return <div key={k} className="admin-perm">
+          <div className="admin-perm-head"><b>{label}</b>
+            <span className="admin-perm-count">{onCount}/{employees.length}명 켜짐</span></div>
+          <div className="admin-perm-actions">
             <button disabled={!!bulkPermBusy || onCount === employees.length}
               onClick={()=>setPermForAll(k, label, true)}>{busyOn ? "적용 중…" : "모두 켜기"}</button>
             <button disabled={!!bulkPermBusy || !canOff}
               onClick={()=>setPermForAll(k, label, false)}>{busyOff ? "적용 중…" : "모두 끄기"}</button>
-          </span>
+          </div>
         </div>;
       })}
+      </div>
     </AdminSection>
 
     <AdminSection sectionRef={employeeFormRef} title={`직원 등록·수정${form.id && form.name ? ` — ${form.name} ${form.position}` : ""}`} open={!!openSections.employee} onToggle={()=>toggleSection("employee")}>
+      <div className="admin-group"><h4>기본 정보</h4>
       <div className="grid2">
         <div><label>이름</label><input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></div>
         <div><label>직급</label><select value={form.position} onChange={e=>setForm({...form,position:e.target.value})}>
           {POSITIONS.map(p=><option key={p}>{p}</option>)}</select></div>
         <div><label>근무시작일</label><input type="date" value={form.work_start_date||""}
           onChange={e=>setForm({...form,work_start_date:e.target.value})} /></div>
+      </div></div>
+      <div className="admin-group"><h4>연차</h4>
+      <div className="grid2">
         <div><label>연차 생성 개수</label><input type="number" step="0.5" value={form.leave_generated}
           onChange={e=>setForm({...form,leave_generated:e.target.value})} /></div>
         <div><label>그전 연차 사용일수</label><input type="number" step="0.5" value={form.leave_used_before}
           onChange={e=>setForm({...form,leave_used_before:e.target.value})} /></div>
-      </div>
+      </div></div>
+      <div className="admin-group"><h4>도장</h4>
       <label>도장 이미지 올리기 (안 올리면 이름으로 자동 생성)</label>
       <div className="row" style={{alignItems:"center"}}>
         {form.stamp_image
@@ -284,9 +303,11 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         : "새 직원 도장은 파일을 고른 뒤 직원 등록을 누르면 함께 저장돼요."}</p>
       {stampBusy && <p className="muted">도장 이미지를 올리는 중이에요…</p>}
       {stampMsg && <p style={{background:"#fff3d6",border:"1px solid #e0bf87",borderRadius:8,padding:"8px 10px"}}>{stampMsg}</p>}
-      <label>권한</label><div className="row">
-        {PERMS.map(([k,label])=><label key={k} style={{display:"flex",gap:6,alignItems:"center"}}>
-          <input type="checkbox" style={{width:"auto"}} checked={!!form.permissions[k]}
+      </div>
+      <div className="admin-group"><h4>권한</h4>
+      <div className="admin-perm-grid">
+        {PERMS.map(([k,label])=><label key={k} className={`admin-perm-check${form.permissions[k] ? " on" : ""}`}>
+          <input type="checkbox" checked={!!form.permissions[k]}
             onChange={e=>setForm({...form,permissions:{...form.permissions,[k]:e.target.checked}})} />{label}</label>)}
       </div>
       <p className="muted">승인관리는 기본적으로 지정 관리자(이효숙)와 최종 결재자(원장)만 볼 수 있어요.
@@ -294,12 +315,16 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         '내 연차대장 보기'를 체크하면 그 직원은 본인 연차 잔여·사용 내역만 볼 수 있어요(다른 직원 것은 안 보이고 수정도 안 돼요).
         교사 근무시간 안내는 모든 교직원이 볼 수 있고, 수정은 지정 관리자(이효숙)와
         '교사 근무시간 안내 수정'을 체크한 담당 교사만 할 수 있어요.</p>
-      <button className="primary" onClick={saveEmployee}>{form.id ? "수정 저장" : "직원 등록"}</button>
+      </div>
+      <button className="primary admin-save" onClick={saveEmployee}>{form.id ? "수정 저장" : "직원 등록"}</button>
     </AdminSection>
 
     <AdminSection title="어린이집 설정" open={!!openSections.settings} onToggle={()=>toggleSection("settings")}>
+      <div className="admin-group"><h4>어린이집 정보</h4>
       <label>어린이집명</label><input value={set.center_name} onChange={e=>setSet({...set,center_name:e.target.value})} />
       <label>어린이집 주소</label><input value={set.center_address} onChange={e=>setSet({...set,center_address:e.target.value})} />
+      </div>
+      <div className="admin-group"><h4>결재·담당자</h4>
       <label>최종 결재자 (한 명)</label>
       <select value={set.final_approver_id||""} onChange={e=>setSet({...set,final_approver_id:e.target.value||null})}>
         <option value="">아직 지정 안 함</option>
@@ -318,6 +343,8 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} {e.position}</option>)}
       </select>
       <p className="muted">다른 직원 출결·휴가·당직을 대신 관리하는 건 이 관리자 한 명만 할 수 있어요. 관리자 변경도 본인만 가능해요.</p>
+      </div>
+      <div className="admin-group"><h4>반·현원</h4>
       <label>반 이름 (쉼표로 구분)</label>
       <input value={(set.class_names||[]).join(",")} onChange={e=>setSet({...set,class_names:e.target.value.split(",").map(s=>s.trim()).filter(Boolean)})} />
       <label>반별 현원 (운영일지 기본값)</label>
@@ -327,11 +354,14 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
             onChange={e=>setSet({...set,class_sizes:{...(set.class_sizes||{}),[c]:Number(e.target.value)}})} /></div>)}
       </div>
       <p className="muted">합계 {(set.class_names||[]).reduce((s:number,c:string)=>s+(Number(set.class_sizes?.[c] ?? DEFAULT_CLASS_SIZES[c])||0),0)}명 · 토요일은 결석이 현원 전원, 출석 0으로 기본 반영돼요</p>
+      </div>
+      <div className="admin-group"><h4>기타 설정</h4>
       <label>에어코리아 측정소</label><input value={set.airkorea_station} onChange={e=>setSet({...set,airkorea_station:e.target.value})} />
       <label>초대 문구에 넣을 앱 링크 (비우면 현재 접속 주소가 자동으로 들어가요)</label><input value={set.app_link} placeholder="https://daycare-app-swart.vercel.app" onChange={e=>setSet({...set,app_link:e.target.value})} />
       <label>하루 근무시간 (시간연차 계산)</label><input type="number" value={set.workday_hours}
         onChange={e=>setSet({...set,workday_hours:Number(e.target.value)})} />
-      <h4>출장여비 금액 기준</h4>
+      </div>
+      <div className="admin-group"><h4>출장여비 금액 기준</h4>
       <div className="grid2">
         {Object.entries(set.expense_rates||{}).map(([k,v])=><div key={k}><label>{({
           localUnder4:"관내 4시간 미만", localOver4:"관내 4시간 이상",
@@ -342,14 +372,15 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
         } as Record<string,string>)[k] || k}</label>
           <input type="number" value={v} onChange={e=>setSet({...set,expense_rates:{...set.expense_rates,[k]:Number(e.target.value)}})} /></div>)}
       </div>
-      <button className="primary" onClick={saveSettings}>설정 저장</button>
+      </div>
+      <button className="primary admin-save" onClick={saveSettings}>설정 저장</button>
     </AdminSection>
 
     <AdminSection title="일괄 등록" open={!!openSections.bulk} onToggle={()=>toggleSection("bulk")}>
       <p className="muted">한 줄에 이름, 직급, 근무시작일, 연차 생성 개수, 그전 사용일수 순서. 엑셀 표를 복사해 붙여넣어도 돼요.</p>
       <textarea rows={6} value={bulk} onChange={e=>setBulk(e.target.value)}
         placeholder={"홍길동, 보육교사, 2024-03-01, 15, 3"} />
-      <button className="primary" onClick={saveBulk}>한 번에 등록</button>
+      <button className="primary admin-save" onClick={saveBulk}>한 번에 등록</button>
     </AdminSection>
   </div>;
 }

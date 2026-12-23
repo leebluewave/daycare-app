@@ -545,3 +545,35 @@ button.overtime-review-btn { flex: none; min-width: 86px; font-weight: 700; }
   @page batch-portrait { size: A4 portrait; margin: 0; }
   @page batch-landscape { size: A4 landscape; margin: 0; }
 }
+
+/* 관리자 직원 관리: 칸을 나눠 한눈에, 베이지 색감 유지 (화면 전용) */
+.admin-summary{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px}
+.admin-summary span{background:#f3e3bd!important;border:1px solid #e3cd97;color:#7c5514;border-radius:999px;padding:3px 11px;font-size:13px;font-weight:700}
+.admin-emp-list{display:grid;gap:10px}
+.admin-emp{background:#fdf6e7!important;border:1px solid #ecdcbd;border-radius:14px;padding:12px 14px 10px}
+.admin-emp-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-emp-head b{font-size:17px}
+.admin-pos{background:#f3e8d2!important;border:1px solid #e0cfa8;color:#7d6a52;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700}
+.admin-emp-meta{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}
+.admin-tag{border:1px solid #e0d4bd;background:#faf0dd!important;color:#7d6a52;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700}
+.admin-tag.leave{background:#d9efdd!important;border-color:#b7dcb0;color:#2e6b34}
+.admin-tag.joined{background:#dbe7f7!important;border-color:#b9d0ee;color:#2f5b96}
+.admin-tag.notjoined{background:#fdeec9!important;border-color:#eed98f;color:#8a6508}
+.admin-emp-actions{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px;border-top:1px dashed #e6d5b8;padding-top:10px}
+.admin-emp-actions button{min-height:42px;padding:8px 6px;font-size:14px}
+.admin-emp-actions .danger{color:#9c3a3a}
+.admin-perm-list{display:grid;gap:10px;margin-top:10px}
+.admin-perm{background:#fdf6e7!important;border:1px solid #ecdcbd;border-radius:14px;padding:12px 14px}
+.admin-perm-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.admin-perm-head b{font-size:15.5px}
+.admin-perm-count{background:#f3e3bd!important;border:1px solid #e3cd97;color:#7c5514;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:800;white-space:nowrap}
+.admin-perm-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.admin-group{background:#fdf6e7!important;border:1px solid #ecdcbd;border-radius:14px;padding:6px 14px 14px;margin:12px 0}
+.admin-group>h4{margin:10px 0 2px;font-size:15px;color:#7c5514}
+.admin-group label{font-weight:700}
+.admin-perm-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+@media(max-width:480px){.admin-perm-grid{grid-template-columns:1fr}}
+label.admin-perm-check{display:flex!important;gap:8px;align-items:center;margin:0;padding:11px 12px;background:#faf0dd!important;border:1px solid #e0cfa8;border-radius:12px;font-size:14px;color:#463625;cursor:pointer;min-height:46px}
+label.admin-perm-check.on{background:#ecd9b4!important;border-color:#c9a45f;font-weight:700;color:#543d12}
+label.admin-perm-check input{width:20px;height:20px;flex:none;accent-color:#b07d2b}
+.admin-save{width:100%;min-height:50px;font-size:16px;margin-top:6px}
