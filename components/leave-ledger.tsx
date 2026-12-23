@@ -172,16 +172,21 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
   const [manual, setManual] = useState<any>({ type:"annual", date:todayStr(), days:1, memo:"" });
   const [busy, setBusy] = useState(false);
   const selfId = selfOnly ? employees[0]?.id : null;
+  // 본인 전용 화면은 넘겨받은 자료에 다른 직원이 섞여 있어도 본인 것만 쓴다.
+  const visibleEmployees = selfOnly ? employees.filter((e: Employee) => e.id === selfId) : employees;
+  const visibleRequests = selfOnly ? requests.filter((r: LeaveRequest) => r.employee_id === selfId) : requests;
   const load = useCallback(async () => {
     // 본인 전용 화면은 조회부터 본인 행만 가져온다 (서버 정책도 본인 행만 허용).
     let q = supabase.from("leave_periods").select("*").order("period_start");
     if (selfId) q = q.eq("employee_id", selfId);
     const { data, error } = await q;
     if (error) { setMsg("대장 초기 자료가 아직 없어요. Supabase SQL Editor에서 seed_leave.sql을 실행해주세요. (자동 계산으로 표시 중)"); setPeriods([]); }
-    else setPeriods((data||[]) as LeavePeriod[]);
+    else setPeriods(((data||[]) as LeavePeriod[])
+      .filter(p => !selfId || p.employee_id === selfId));
   }, [selfId]);
   useEffect(()=>{ load(); },[load]);
-  const rows = useMemo(()=>ledgerRows(employees, periods, requests),[employees,periods,requests]);
+  const rows = useMemo(()=>ledgerRows(visibleEmployees, periods, visibleRequests),
+    [visibleEmployees,periods,visibleRequests]);
 
   async function save() {
     const payload = { employee_id: edit.emp.id, period_start: edit.period_start, period_end: edit.period_end,
@@ -315,8 +320,8 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
   return <div className="card">
     <div className="row" style={{justifyContent:"space-between"}}>
       <h3>{selfOnly ? "내 연차대장" : "연차 휴가 관리대장"}</h3>
-      <button onClick={()=>setPrint(<LeaveLedgerPrint employees={employees} periods={periods}
-        requests={requests} settings={settings} />)}>A4 가로 인쇄·PDF</button>
+      <button onClick={()=>setPrint(<LeaveLedgerPrint employees={visibleEmployees} periods={periods}
+        requests={visibleRequests} settings={settings} />)}>A4 가로 인쇄·PDF</button>
     </div>
     <p className="muted">{selfOnly
       ? "내 연차 잔여 개수와 언제 썼는지, 다음 기간에 몇 개 생성되는지 볼 수 있어요. 다른 직원 연차는 보이지 않아요."

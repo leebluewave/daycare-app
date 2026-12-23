@@ -407,11 +407,12 @@ create table if not exists public.leave_periods (
 );
 alter table public.leave_periods enable row level security;
 -- '내 연차대장 보기'(ledger) 권한은 본인 행만 읽는 아래 본인 조건으로 충분하다.
--- ledger 권한을 정책에 넣으면 전 직원 대장이 열리므로 일부러 넣지 않는다.
+-- ledger·staff·worklog 권한을 정책에 넣으면 전 직원 대장이 열리므로 넣지 않는다.
+-- 전 직원 연차대장은 지정 관리자(Lee)와 최종 결재자(원장)만 읽을 수 있다.
 drop policy if exists leave_periods_select on public.leave_periods;
 create policy leave_periods_select on public.leave_periods for select to authenticated
-  using (employee_id = public.my_employee_id() or public.has_perm('staff')
-    or public.has_perm('worklog') or public.is_final_approver());
+  using (employee_id = public.my_employee_id() or public.is_admin_manager()
+    or public.is_final_approver());
 drop policy if exists leave_periods_write on public.leave_periods;
 create policy leave_periods_write on public.leave_periods for all to authenticated
   using (public.is_admin_manager()) with check (public.is_admin_manager());

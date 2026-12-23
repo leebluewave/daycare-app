@@ -199,9 +199,11 @@ export default function Home() {
   // 최종 결재는 원장 본인 또는 지정 관리자(Lee)가 급할 때 대리로 가능. 도장은 원장 도장.
   const canDecideFinal = isFinalApprover || canProxy;
   const canSeeApprovals = canProxy || isFinalApprover || !!perm.approvals;
-  // 연차대장: 직원·설정 관리/근무상황부 권한(또는 지정 관리자)은 전 직원 대장을 보고,
-  // '내 연차대장 보기' 권한만 있는 직원은 본인 것만 본다.
-  const canSeeAllLedger = !!(perm.staff || perm.worklog || canProxy);
+  // 연차대장: 전 직원 대장은 지정 관리자(Lee)와 최종 결재자(원장)만 본다.
+  // 직원·설정 관리/근무상황부 인쇄 권한이 있어도 전 직원 연차는 열리지 않는다.
+  // (그 권한을 받은 선생님에게 다른 사람 연차까지 보이던 문제 방지)
+  // 그 외 직원은 '내 연차대장 보기' 권한이 있을 때 본인 것만 본다.
+  const canSeeAllLedger = !!(canProxy || isFinalApprover);
   // 운영일지·근무상황부 조회는 연결된 누구나 가능하다.
   // 작성·수정·인쇄는 기존 권한자(운영일지 작성/근무상황부 인쇄·관리자·담당·최종 결재자)만 가능하다.
   const opManager = operationManager(settings, employees);
