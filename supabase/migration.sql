@@ -1038,3 +1038,74 @@ create policy payroll_select on public.payroll_months for select to authenticate
 
 -- 앱에서는 입력·수정·삭제를 하지 않는다 (자료는 매달 명세서로 SQL 입력).
 drop policy if exists payroll_write on public.payroll_months;
+
+-- 급여명세서 사진: 이름 밑 사진(또는 PDF) 올리기. 올리기·삭제는 지정 관리자(Lee)만,
+-- 보기는 각자 본인과 Lee만. 파일은 비공개 버킷(payroll-photos), 목록은 payroll_photos 표.
+create table if not exists public.payroll_photos (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  month text not null check (month ~ '^\d{4}-\d{2}$'),
+  uploaded_by uuid references public.employees(id) on delete set null,
+  storage_path text not null unique,
+  file_name text not null,
+  mime_type text not null default 'application/octet-stream',
+  size_bytes bigint not null default 0 check (size_bytes >= 0 and size_bytes <= 10485760),
+  created_at timestamptz not null default now(),
+  check (storage_path like employee_id::text || '/' || month || '/%')
+);
+create index if not exists payroll_photos_employee_month_idx
+  on public.payroll_photos (employee_id, month);
+
+-- 직원·달마다 최대 5개 (화면에서도 막지만 서버에서도 강제)
+create or replace function public.guard_payroll_photo_count() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if (select count(*) from public.payroll_photos
+       where employee_id = new.employee_id and month = new.month) >= 5 then
+    raise exception '사진 명세서는 한 달에 최대 5개까지예요';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_payroll_photo_count on public.payroll_photos;
+create trigger guard_payroll_photo_count before insert on public.payroll_photos
+  for each row execute function public.guard_payroll_photo_count();
+
+alter table public.payroll_photos enable row level security;
+
+drop policy if exists payroll_photos_select on public.payroll_photos;
+create policy payroll_photos_select on public.payroll_photos for select to authenticated
+  using (employee_id = public.my_employee_id() or public.is_admin_manager());
+
+drop policy if exists payroll_photos_insert on public.payroll_photos;
+create policy payroll_photos_insert on public.payroll_photos for insert to authenticated
+  with check (public.is_admin_manager() and uploaded_by = public.my_employee_id());
+
+drop policy if exists payroll_photos_delete on public.payroll_photos;
+create policy payroll_photos_delete on public.payroll_photos for delete to authenticated
+  using (public.is_admin_manager());
+
+-- 비공개 버킷: 공개 링크 없음, 파일 1개 10MB, 사진·PDF 형식만
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('payroll-photos', 'payroll-photos', false, 10485760, array[
+  'image/jpeg','image/png','image/webp','image/heic','image/heif','application/pdf'])
+on conflict (id) do update set public = false, file_size_limit = 10485760,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- 파일 경로 첫 폴더가 직원 id다. 그 직원을 기준으로 접근 권한을 판정한다.
+create or replace function public.can_read_payroll_photo(p_name text) returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+  select (storage.foldername(p_name))[1] ~ '^[0-9a-fA-F-]{36}$'
+    and ((storage.foldername(p_name))[1]::uuid = public.my_employee_id()
+      or public.is_admin_manager())
+$$;
+
+drop policy if exists payroll_photos_storage_select on storage.objects;
+create policy payroll_photos_storage_select on storage.objects for select to authenticated
+  using (bucket_id = 'payroll-photos' and public.can_read_payroll_photo(name));
+drop policy if exists payroll_photos_storage_insert on storage.objects;
+create policy payroll_photos_storage_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'payroll-photos' and public.is_admin_manager()
+    and (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$');
+drop policy if exists payroll_photos_storage_delete on storage.objects;
+create policy payroll_photos_storage_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'payroll-photos' and public.is_admin_manager());
