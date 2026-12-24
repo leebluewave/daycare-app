@@ -59,33 +59,10 @@ const cleanCalculationItems = (items: PayrollItem[] = []) => items
   .filter(i => i.label || i.note || i.amount !== 0);
 const fmtNum = (v: any) => num(v).toLocaleString("ko-KR");
 const fmtDotDate = (v?: string | null) => (v || "").replaceAll("-", ". ");
-const fmtSlashDate = (v?: string | null) => (v || "").replaceAll("-", "/");
-// 부담금합계에는 수수료까지 들어가지만, 퇴직금 누적에는 수수료를 빼고
-// 사업주·가입자 부담금과 일시전환 부담금, 기타 내역(중간정산 등)만 쌓는다.
-const severanceBurdenTotal = (d: any) => {
-  const x = d?.severanceDetail || {};
-  return num(x.employer) + num(x.employee) + num(x.conversionEmployer)
-    + num(x.conversionEmployee) + num(x.businessFee) + num(x.memberFee);
-};
 const severanceAccumulation = (d: any) => {
   const x = d?.severanceDetail || {};
   return num(x.employer) + num(x.employee) + num(x.conversionEmployer)
     + num(x.conversionEmployee) + sumItems(d?.severanceItems);
-};
-const severanceDisplayItems = (d: any): PayrollItem[] => {
-  const x = d?.severanceDetail || {};
-  return [
-    { label: "사업주부담금", amount: num(x.employer) },
-    { label: "가입자부담금", amount: num(x.employee) },
-    { label: "일시전환 사업주부담금", amount: num(x.conversionEmployer) },
-    { label: "일시전환 가입자부담금", amount: num(x.conversionEmployee) },
-    ...(d?.severanceItems || []),
-  ].filter(i => num(i.amount) !== 0);
-};
-const monthPeriod = (m: string) => {
-  const [y, mo] = m.split("-").map(Number);
-  const last = new Date(y, mo, 0).getDate();
-  return { start: `${m}-01`, end: `${m}-${String(last).padStart(2, "0")}` };
 };
 const monthLabel = (m: string) => {
   const [y, mo] = m.split("-").map(Number);
@@ -118,19 +95,10 @@ export default function Payroll({ me, settings, setPrint, priv }: {
   const view = normalize(saved?.data);
   const severanceMonth = severanceAccumulation(view);
 
-  // 퇴직금 누적: 선택한 달까지의 본인 부담금·기타 내역을 더한다.
-  const severanceCumulative = useMemo(() => {
-    let cumulative = 0;
-    for (const r of rows) {
-      if (r.month > month) break;
-      cumulative += severanceAccumulation(normalize(r.data));
-    }
-    return cumulative;
-  }, [rows, month]);
 
   const formNode = <PayrollPrint month={month} employee={me} data={view}
     centerName={settings.center_name} priv={priv || {}}
-    severanceMonth={severanceMonth} severanceCumulative={severanceCumulative} />;
+    severanceMonth={severanceMonth} />;
 
   return <div>
     <div className="card">
@@ -158,15 +126,13 @@ export default function Payroll({ me, settings, setPrint, priv }: {
 }
 
 // 개인 급여명세서 인쇄: 실제 양식 구조, 한 사람 것만, 흰 종이 A4 세로 한 장.
-// 퇴직금 부담금 상세는 계산방법의 연장근로수당 바로 밑 줄에 적는다.
+// 퇴직적립금은 계산방법의 연장근로수당 바로 밑 한 줄로만 적는다.
 // 전 직원 가입자별 부담금 표는 만들지 않는다.
 export function PayrollPrint({ month, employee, data, centerName, priv,
-  severanceMonth, severanceCumulative }: any) {
+  severanceMonth }: any) {
   const d = normalize(data);
   const payTotal = sumItems(d.payItems);
   const deductTotal = sumItems(d.deductItems);
-  const x = d.severanceDetail || {};
-  const p = monthPeriod(month);
   const lines = Math.max(d.payItems.length, d.deductItems.length, 14);
   const detailFont = lines > 18 ? 10 : lines > 15 ? 11 : 12;
   const itemLines = (items: PayrollItem[]) => items.map((i, idx) =>
@@ -175,30 +141,9 @@ export function PayrollPrint({ month, employee, data, centerName, priv,
       <span>{num(i.amount) !== 0 ? fmtNum(i.amount) : ""}</span>
     </div>);
   const calc = cleanCalculationItems(d.calculationItems);
-  const extraSeverance = severanceDisplayItems(d)
-    .filter(i => !i.label.includes("부담금"));
-  // 퇴직금 부담금 상세내역은 별도 표 없이 계산방법의 연장근로수당 밑에 적는다.
+  // 퇴직금은 상세내역 없이 한 줄만 적는다.
   const severanceRows: PayrollItem[] = [
-    { label: "퇴직금 부담금 상세내역",
-      note: `부담금납입기간 ${fmtSlashDate(x.periodStart || p.start)} ~ ${fmtSlashDate(x.periodEnd || p.end)} · 부담금합계`,
-      amount: severanceBurdenTotal(d) },
-    { label: "사업주부담금", amount: num(x.employer) },
-    ...(num(x.employee) !== 0
-      ? [{ label: "가입자부담금", amount: num(x.employee) }] : []),
-    ...(num(x.conversionEmployer) !== 0
-      ? [{ label: "일시전환 사업주부담금",
-          note: `일시전환부담금납입기간 ${x.conversionPeriodStart || x.conversionPeriodEnd
-            ? `${fmtSlashDate(x.conversionPeriodStart)} ~ ${fmtSlashDate(x.conversionPeriodEnd)}` : "~"}`,
-          amount: num(x.conversionEmployer) }] : []),
-    ...(num(x.conversionEmployee) !== 0
-      ? [{ label: "일시전환 가입자부담금", amount: num(x.conversionEmployee) }] : []),
-    ...(num(x.businessFee) + num(x.memberFee) !== 0
-      ? [{ label: "수수료",
-          note: `사업자수수료 ${fmtNum(x.businessFee)} · 가입자수수료 ${fmtNum(x.memberFee)}`,
-          amount: num(x.businessFee) + num(x.memberFee) }] : []),
-    ...extraSeverance.map(i => ({ ...i, note: "기타 퇴직금 내역" })),
-    { label: "이 달 퇴직금 적립", amount: severanceMonth },
-    { label: "퇴직금 누적", amount: severanceCumulative },
+    { label: "퇴직적립금", amount: severanceMonth },
   ];
   const overtimeIdx = calc.findIndex(i => i.label.trim() === "연장근로수당");
   const calcDisplay = overtimeIdx >= 0
