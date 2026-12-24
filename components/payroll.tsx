@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Employee, Settings, todayStr, won } from "@/lib/logic";
 
-// 급여대장: 본인 급여만 본다. 전 직원 대장은 지정 관리자(Lee)와
-// 최종 결재자(원장)만 보고, 입력·수정은 Lee만 한다.
+// 급여대장: 매달 본인 급여명세서만 본다. 전 직원 현황·가입자별 표는 없다.
+// 입력·수정을 맡은 지정 관리자(Lee)만 직원 골라 입력할 수 있고,
 // 직원·설정 관리/승인관리 등 다른 권한이 있어도 남의 급여는 열리지 않는다.
 // 서버 정책(payroll_months)도 같은 기준으로 막는다.
 export interface PayrollItem { label: string; amount: number | string; note?: string }
@@ -19,7 +19,7 @@ export interface PayrollData {
   payItems: PayrollItem[];       // 지급 내역
   deductItems: PayrollItem[];    // 공제 내역
   severanceItems: PayrollItem[]; // 기타 퇴직금 내역 (적립 +, 중간정산·지급은 -)
-  severanceDetail?: SeveranceDetail; // 가입자별 부담금 상세내역
+  severanceDetail?: SeveranceDetail; // 퇴직금 부담금 상세내역 (개인 양식 계산방법의 연장근로수당 밑에 적는다)
   calculationItems?: PayrollItem[]; // 계산방법 (항목·산출식(note)·금액)
   payDate?: string;              // 지급일
   department?: string;           // 부서
@@ -123,12 +123,11 @@ const monthLabel = (m: string) => {
   return `${y}년 ${mo}월`;
 };
 
-export default function Payroll({ me, employees, settings, canProxy, isFinalApprover, setPrint, privates = [] }: {
+export default function Payroll({ me, employees, settings, canProxy, setPrint, privates = [] }: {
   me: Employee; employees: Employee[]; settings: Settings;
-  canProxy: boolean; isFinalApprover: boolean; setPrint: (node: any) => void;
+  canProxy: boolean; setPrint: (node: any) => void;
   privates?: any[];
 }) {
-  const canSeeAll = canProxy || isFinalApprover;
   const [rows, setRows] = useState<PayrollRow[]>([]);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -140,7 +139,7 @@ export default function Payroll({ me, employees, settings, canProxy, isFinalAppr
   const [msg, setMsg] = useState("");
 
   // 본인 전용 화면에서는 조회 자체를 본인 행으로 한정한다 (서버 정책과 이중 방어).
-  const visibleEmployees = canSeeAll ? employees : employees.filter(e => e.id === me.id);
+  const visibleEmployees = canProxy ? employees : employees.filter(e => e.id === me.id);
   const selected = visibleEmployees.find(e => e.id === selectedId) || me;
   // 생년월일은 지금 보고 있는 한 사람 것만 양식에 넘긴다.
   const selectedPriv = privates.find((p: any) => p.employee_id === selected.id) || {};
@@ -149,14 +148,14 @@ export default function Payroll({ me, employees, settings, canProxy, isFinalAppr
     setLoading(true);
     let q = supabase.from("payroll_months")
       .select("employee_id,month,data,updated_at").order("month");
-    if (!canSeeAll) q = q.eq("employee_id", me.id);
+    if (!canProxy) q = q.eq("employee_id", me.id);
     const { data, error } = await q;
     setLoading(false);
     if (error) { setLoadError(MIGRATION_MSG); setRows([]); return; }
     setLoadError("");
     // 혹시 서버가 더 돌려줘도 화면에서는 본인 것만 남긴다.
     setRows(((data || []) as PayrollRow[])
-      .filter(r => canSeeAll || r.employee_id === me.id));
+      .filter(r => canProxy || r.employee_id === me.id));
   }
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -172,9 +171,6 @@ export default function Payroll({ me, employees, settings, canProxy, isFinalAppr
   }, [selected.id, month, saved?.updated_at]);
 
   const view: PayrollData = canProxy ? draft : normalize(saved?.data);
-  const payTotal = sumItems(view.payItems);
-  const deductTotal = sumItems(view.deductItems);
-  const netPay = payTotal - deductTotal;
   const severanceMonth = severanceAccumulation(view);
 
   // 퇴직금 누적: 선택한 달까지의 모든 달 부담금·기타 내역을 더한다.
@@ -264,13 +260,13 @@ export default function Payroll({ me, employees, settings, canProxy, isFinalAppr
   return <div>
     <div className="card">
       <h3>급여대장</h3>
-      <p className="muted">{canSeeAll
-        ? "전 직원 급여를 볼 수 있어요. 입력·수정은 지정 관리자만 할 수 있어요."
-        : "본인 급여만 보여요. 다른 선생님 급여는 보이지 않아요."}</p>
+      <p className="muted">{canProxy
+        ? "직원 골라 매달 급여를 입력해요. 선생님은 본인 급여명세서만 봐요."
+        : "본인 급여명세서만 보여요. 다른 선생님 급여는 보이지 않아요."}</p>
       <div className="row">
         <input type="month" style={{ width: 180 }} value={month}
           onChange={e => { if (e.target.value && leaveGuard()) setMonth(e.target.value); }} />
-        {canSeeAll && <select style={{ width: 220 }} value={selected.id}
+        {canProxy && <select style={{ width: 220 }} value={selected.id}
           onChange={e => { if (leaveGuard()) setSelectedId(e.target.value); }}>
           {employees.map(e => <option key={e.id} value={e.id}>
             {e.name} {e.position}{e.id === me.id ? " (나)" : ""}</option>)}
@@ -282,53 +278,6 @@ export default function Payroll({ me, employees, settings, canProxy, isFinalAppr
       {loading && <p className="muted">불러오는 중…</p>}
     </div>
 
-    {canSeeAll && <div className="card">
-      <h4 style={{ marginTop: 0 }}>{monthLabel(month)} 전 직원 현황</h4>
-      <div className="payroll-overview">
-        {employees.map(e => {
-          const r = rowOf(e.id, month);
-          const d = normalize(r?.data);
-          const net = sumItems(d.payItems) - sumItems(d.deductItems);
-          const sev = severanceAccumulation(d);
-          const cum = rows.filter(x => x.employee_id === e.id && x.month <= month)
-            .reduce((s, x) => s + severanceAccumulation(normalize(x.data)), 0);
-          return <button key={e.id} type="button"
-            className={`payroll-person${e.id === selected.id ? " sel" : ""}`}
-            onClick={() => { if (leaveGuard()) setSelectedId(e.id); }}>
-            <span><b>{e.name}</b> <span className="muted">{e.position}</span></span>
-            <span>{r ? `실지급 ${won(net)}` : "미입력"}</span>
-            <span className="muted">퇴직금 {won(sev)} · 누적 {won(cum)}</span>
-          </button>;
-        })}
-      </div>
-      <h4 style={{ margin: "18px 0 8px" }}>가입자별 부담금 상세내역</h4>
-      <div className="scrollx"><table className="sheet payroll-table payroll-burden-table">
-        <thead><tr>
-          <th>순번</th><th>가입자명</th><th>부담금납입기간</th>
-          <th>사업주부담금</th><th>가입자부담금</th>
-          <th>일시전환부담금납입기간</th><th>사업주부담금</th><th>가입자부담금</th>
-          <th>사업자수수료</th><th>가입자수수료</th><th>부담금합계</th>
-        </tr></thead>
-        <tbody>
-          {employees.map((e, idx) => {
-            const d = normalize(rowOf(e.id, month)?.data);
-            const x = d.severanceDetail || {};
-            const p = monthPeriod(month);
-            return <tr key={e.id}>
-              <td>{idx + 1}</td><td className="l"><b>{e.name}</b></td>
-              <td>{fmtSlashDate(x.periodStart || p.start)} ~ {fmtSlashDate(x.periodEnd || p.end)}</td>
-              <td>{fmtNum(x.employer)}</td><td>{fmtNum(x.employee)}</td>
-              <td>{x.conversionPeriodStart || x.conversionPeriodEnd
-                ? `${fmtSlashDate(x.conversionPeriodStart)} ~ ${fmtSlashDate(x.conversionPeriodEnd)}` : "~"}</td>
-              <td>{fmtNum(x.conversionEmployer)}</td><td>{fmtNum(x.conversionEmployee)}</td>
-              <td>{fmtNum(x.businessFee)}</td><td>{fmtNum(x.memberFee)}</td>
-              <td><b>{fmtNum(severanceBurdenTotal(d))}</b></td>
-            </tr>;
-          })}
-        </tbody>
-      </table></div>
-    </div>}
-
     <div className="card">
       <h4 style={{ marginTop: 0 }}>
         <b>{selected.name}</b> <span className="muted">{selected.position}</span>
@@ -336,13 +285,6 @@ export default function Payroll({ me, employees, settings, canProxy, isFinalAppr
       </h4>
       {!saved && !canProxy && !loading &&
         <p className="muted">이 달 급여 기록이 아직 없어요.</p>}
-      <div className="payroll-summary">
-        <div><span>지급 총액</span><b>{won(payTotal)}</b></div>
-        <div><span>공제 총액</span><b>{won(deductTotal)}</b></div>
-        <div className="payroll-net"><span>실지급액</span><b>{won(netPay)}</b></div>
-        <div><span>이 달 퇴직금</span><b>{won(severanceMonth)}</b></div>
-        <div><span>퇴직금 누적</span><b>{won(severanceCumulative)}</b></div>
-      </div>
       {canProxy
         ? <>
           <div className="grid2">
@@ -413,27 +355,10 @@ export default function Payroll({ me, employees, settings, canProxy, isFinalAppr
           </div>
         </>
         : <>{view.note && <p className="muted">비고: {view.note}</p>}</>}
-      <h4 style={{ margin: "20px 0 8px" }}>급여명세서 양식 미리보기</h4>
+      <h4 style={{ margin: "20px 0 8px" }}>급여명세서</h4>
       <div className="scrollx payroll-preview">{formNode}</div>
     </div>
 
-    <div className="card">
-      <h4 style={{ marginTop: 0 }}>퇴직금 적립 내역</h4>
-      {severanceHistory.length === 0
-        ? <p className="muted">아직 퇴직금 내역이 없어요.</p>
-        : <div className="scrollx"><table className="sheet payroll-table">
-          <thead><tr><th>달</th><th>내역</th><th>그 달 변동</th><th>누적</th></tr></thead>
-          <tbody>
-            {[...severanceHistory].reverse().map(h => <tr key={h.month}>
-              <td>{monthLabel(h.month)}</td>
-              <td className="l">{h.items.filter(i => num(i.amount) !== 0)
-                .map(i => `${i.label} ${won(num(i.amount))}`).join(" · ") || "-"}</td>
-              <td>{won(h.change)}</td>
-              <td><b>{won(h.cumulative)}</b></td>
-            </tr>)}
-          </tbody>
-        </table></div>}
-    </div>
   </div>;
 }
 
@@ -465,7 +390,8 @@ function ItemEditor({ title, items, onChange, hint, withNote }: {
 }
 
 // 개인 급여명세서 인쇄: 실제 양식 구조, 한 사람 것만, 흰 종이 A4 세로 한 장.
-// 퇴직금 부담금 상세는 양식 아래쪽 줄에 적는다.
+// 퇴직금 부담금 상세는 계산방법의 연장근로수당 바로 밑 줄에 적는다.
+// 전 직원 가입자별 부담금 표는 만들지 않는다.
 export function PayrollPrint({ month, employee, data, centerName, priv,
   severanceMonth, severanceCumulative }: any) {
   const d = normalize(data);
@@ -481,9 +407,36 @@ export function PayrollPrint({ month, employee, data, centerName, priv,
       <span>{num(i.amount) !== 0 ? fmtNum(i.amount) : ""}</span>
     </div>);
   const calc = cleanCalculationItems(d.calculationItems);
-  const calcRows = Math.max(9, calc.length);
   const extraSeverance = severanceDisplayItems(d)
     .filter(i => !i.label.includes("부담금"));
+  // 퇴직금 부담금 상세내역은 별도 표 없이 계산방법의 연장근로수당 밑에 적는다.
+  const severanceRows: PayrollItem[] = [
+    { label: "퇴직금 부담금 상세내역",
+      note: `부담금납입기간 ${fmtSlashDate(x.periodStart || p.start)} ~ ${fmtSlashDate(x.periodEnd || p.end)} · 부담금합계`,
+      amount: severanceBurdenTotal(d) },
+    { label: "사업주부담금", amount: num(x.employer) },
+    ...(num(x.employee) !== 0
+      ? [{ label: "가입자부담금", amount: num(x.employee) }] : []),
+    ...(num(x.conversionEmployer) !== 0
+      ? [{ label: "일시전환 사업주부담금",
+          note: `일시전환부담금납입기간 ${x.conversionPeriodStart || x.conversionPeriodEnd
+            ? `${fmtSlashDate(x.conversionPeriodStart)} ~ ${fmtSlashDate(x.conversionPeriodEnd)}` : "~"}`,
+          amount: num(x.conversionEmployer) }] : []),
+    ...(num(x.conversionEmployee) !== 0
+      ? [{ label: "일시전환 가입자부담금", amount: num(x.conversionEmployee) }] : []),
+    ...(num(x.businessFee) + num(x.memberFee) !== 0
+      ? [{ label: "수수료",
+          note: `사업자수수료 ${fmtNum(x.businessFee)} · 가입자수수료 ${fmtNum(x.memberFee)}`,
+          amount: num(x.businessFee) + num(x.memberFee) }] : []),
+    ...extraSeverance.map(i => ({ ...i, note: "기타 퇴직금 내역" })),
+    { label: "이 달 퇴직금 적립", amount: severanceMonth },
+    { label: "퇴직금 누적", amount: severanceCumulative },
+  ];
+  const overtimeIdx = calc.findIndex(i => i.label.trim() === "연장근로수당");
+  const calcDisplay = overtimeIdx >= 0
+    ? [...calc.slice(0, overtimeIdx + 1), ...severanceRows, ...calc.slice(overtimeIdx + 1)]
+    : [...calc, ...severanceRows];
+  const calcRows = Math.max(14, calcDisplay.length);
   return <div className="form-page payroll-page">
     <h1 className="payroll-form-title">{monthLabel(month)}분 급여명세서</h1>
     <div className="payroll-form-head">
@@ -538,7 +491,7 @@ export function PayrollPrint({ month, employee, data, centerName, priv,
         <tr className="payroll-gray"><th>지급/공제항목</th>
           <th>산출식 또는 산출방법</th><th>금 액</th></tr>
         {Array.from({ length: calcRows }, (_, i) => {
-          const item = calc[i];
+          const item = calcDisplay[i];
           return <tr key={i}>
             <td>{item?.label || ""}</td>
             <td className="l">{item?.note || ""}</td>
@@ -549,42 +502,6 @@ export function PayrollPrint({ month, employee, data, centerName, priv,
       </tbody>
     </table>
 
-    <table className="sheet payroll-form-severance">
-      <colgroup><col style={{ width: "24%" }} /><col style={{ width: "26%" }} />
-        <col style={{ width: "17%" }} /><col style={{ width: "13%" }} />
-        <col style={{ width: "17%" }} /><col style={{ width: "13%" }} /></colgroup>
-      <tbody>
-        <tr><th colSpan={6} className="payroll-band">퇴직금 부담금 상세내역</th></tr>
-        <tr>
-          <th>부담금납입기간</th>
-          <td>{fmtSlashDate(x.periodStart || p.start)} ~ {fmtSlashDate(x.periodEnd || p.end)}</td>
-          <th>사업주부담금</th><td className="payroll-amount">{fmtNum(x.employer)}</td>
-          <th>가입자부담금</th><td className="payroll-amount">{fmtNum(x.employee)}</td>
-        </tr>
-        <tr>
-          <th>일시전환부담금납입기간</th>
-          <td>{x.conversionPeriodStart || x.conversionPeriodEnd
-            ? `${fmtSlashDate(x.conversionPeriodStart)} ~ ${fmtSlashDate(x.conversionPeriodEnd)}` : "~"}</td>
-          <th>사업주부담금</th><td className="payroll-amount">{fmtNum(x.conversionEmployer)}</td>
-          <th>가입자부담금</th><td className="payroll-amount">{fmtNum(x.conversionEmployee)}</td>
-        </tr>
-        <tr>
-          <th>사업자수수료</th><td className="payroll-amount">{fmtNum(x.businessFee)}</td>
-          <th>가입자수수료</th><td className="payroll-amount">{fmtNum(x.memberFee)}</td>
-          <th className="payroll-gray">부담금합계</th>
-          <td className="payroll-gray payroll-amount"><b>{fmtNum(severanceBurdenTotal(d))}</b></td>
-        </tr>
-        <tr>
-          <th>이 달 퇴직금 적립</th>
-          <td className="payroll-amount"><b>{fmtNum(severanceMonth)}</b></td>
-          <th>퇴직금 누적</th>
-          <td className="payroll-amount"><b>{fmtNum(severanceCumulative)}</b></td>
-          <th>기타 내역</th>
-          <td className="l">{extraSeverance.map(i =>
-            `${i.label} ${fmtNum(i.amount)}`).join(" · ")}</td>
-        </tr>
-      </tbody>
-    </table>
     <p className="payroll-form-foot">귀하의 노고에 감사드립니다.
       {d.note ? <span> · 비고: {d.note}</span> : null}</p>
   </div>;

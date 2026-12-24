@@ -994,8 +994,8 @@ end $$;
 grant execute on function public.unset_overtime_confirmed_all(uuid, text) to authenticated;
 
 -- 급여대장: 직원·달마다 한 행. 지급/공제/퇴직금 내역은 data(jsonb)에 담는다.
--- 본인 급여만 본다. 전 직원 조회는 지정 관리자(Lee)와 최종 결재자(원장)만,
--- 입력·수정·삭제는 지정 관리자(Lee)만. 직원·설정 관리/승인관리 등
+-- 매달 본인 급여명세서만 본다. 입력·수정·삭제는 지정 관리자(Lee)만 하고,
+-- Lee만 입력하려고 전 직원 행을 조회한다. 직원·설정 관리/승인관리 등
 -- 다른 권한이 있어도 남의 급여는 열리지 않는다.
 create table if not exists public.payroll_months (
   employee_id uuid not null references public.employees(id) on delete cascade,
@@ -1008,8 +1008,7 @@ alter table public.payroll_months enable row level security;
 
 drop policy if exists payroll_select on public.payroll_months;
 create policy payroll_select on public.payroll_months for select to authenticated
-  using (employee_id = public.my_employee_id() or public.is_admin_manager()
-    or public.is_final_approver());
+  using (employee_id = public.my_employee_id() or public.is_admin_manager());
 
 drop policy if exists payroll_write on public.payroll_months;
 create policy payroll_write on public.payroll_months for all to authenticated
