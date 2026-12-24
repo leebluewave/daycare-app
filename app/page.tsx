@@ -667,12 +667,9 @@ export default function Home() {
       isFinalApprover={isFinalApprover} reviewer={manager} approver={approver}
       setPrint={setPrintNode} />}
 
-    {/* 급여대장: 매달 본인 급여명세서만 보인다. 입력·수정은 Lee만 직원 골라 하고,
-        다른 권한으로는 남의 급여가 열리지 않는다. */}
-    {tab === "payroll" && <Payroll me={me} employees={employees} settings={settings}
-      canProxy={canProxy} setPrint={setPrintNode}
-      privates={canProxy ? privAll
-        : privAll.filter((p:any)=>p.employee_id===me.id)} />}
+    {/* 급여대장: 입력 칸 없이 본인 급여명세서만 보인다. Lee·원장도 본인 것만 본다. */}
+    {tab === "payroll" && <Payroll me={me} settings={settings}
+      setPrint={setPrintNode} priv={priv} />}
 
     {/* 교사 근무시간 안내는 권한과 상관없이 연결된 모든 교직원이 볼 수 있다.
         수정·저장은 지정 관리자(Lee)와 '교사 근무시간 안내 수정' 권한을

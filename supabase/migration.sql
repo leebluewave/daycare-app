@@ -1008,9 +1008,7 @@ alter table public.payroll_months enable row level security;
 
 drop policy if exists payroll_select on public.payroll_months;
 create policy payroll_select on public.payroll_months for select to authenticated
-  using (employee_id = public.my_employee_id() or public.is_admin_manager());
+  using (employee_id = public.my_employee_id());
 
+-- 앱에서는 입력·수정·삭제를 하지 않는다 (자료는 매달 명세서로 SQL 입력).
 drop policy if exists payroll_write on public.payroll_months;
-create policy payroll_write on public.payroll_months for all to authenticated
-  using (public.is_admin_manager())
-  with check (public.is_admin_manager());

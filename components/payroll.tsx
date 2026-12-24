@@ -1,12 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Employee, Settings, todayStr, won } from "@/lib/logic";
+import { Employee, Settings, todayStr } from "@/lib/logic";
 
-// 급여대장: 매달 본인 급여명세서만 본다. 전 직원 현황·가입자별 표는 없다.
-// 입력·수정을 맡은 지정 관리자(Lee)만 직원 골라 입력할 수 있고,
-// 직원·설정 관리/승인관리 등 다른 권한이 있어도 남의 급여는 열리지 않는다.
-// 서버 정책(payroll_months)도 같은 기준으로 막는다.
+// 급여대장: 입력 칸 없이 본인 급여명세서만 본다. Lee·원장도 본인 것만 본다.
+// 자료는 매달 받은 명세서로 SQL 입력하고, 서버 정책(payroll_months)도 본인 행만 연다.
 export interface PayrollItem { label: string; amount: number | string; note?: string }
 export interface SeveranceDetail {
   periodStart?: string; periodEnd?: string;
@@ -32,34 +30,9 @@ export interface PayrollData {
   familyCount?: string;          // 가족수
   note?: string;                 // 비고
 }
-interface PayrollRow { employee_id: string; month: string; data: PayrollData; updated_at?: string }
-
-const EMPTY: PayrollData = { payItems: [], deductItems: [], severanceItems: [],
-  calculationItems: [], payDate: "", department: "", note: "" };
-// 실제 급여명세서 양식의 항목 이름만 깔아둔다. 금액은 비어 있고 이름 변경·삭제·추가 가능.
-const TEMPLATE: PayrollData = {
-  payItems: ["기본급", "관리업무수당", "연구수당", "자격수당", "가계지원비",
-    "환경개선수당", "연장근로수당", "연차수당", "연장근로수당정산",
-    "명절/스승의날수당", "미지급금", "휴일근로수당", "근로자의날수당", "시간외정산"]
-    .map(label => ({ label, amount: "" })),
-  deductItems: ["국민연금", "건강보험", "장기요양보험료", "고용보험",
-    "건강보험휴직정산", "장기요양휴직정산", "건강보험수시정산",
-    "소득세", "지방소득세", "농특세"]
-    .map(label => ({ label, amount: "" })),
-  severanceItems: [],
-  severanceDetail: { periodStart: "", periodEnd: "", employer: "", employee: "0",
-    conversionPeriodStart: "", conversionPeriodEnd: "", conversionEmployer: "0",
-    conversionEmployee: "0", businessFee: "0", memberFee: "0" },
-  calculationItems: [
-    { label: "기본급", amount: "", note: "보육교직원 인건비 지급기준" },
-    { label: "연장근로수당", amount: "", note: "통상시급 × 연장근로시간 × 1.5" },
-  ],
-  payDate: "", department: "", workDays: "", totalWorkHours: "",
-  overtimeHours: "", nightHours: "", holidayHours: "", hourlyWage: "",
-  familyCount: "", note: "",
-};
 const MIGRATION_MSG =
-  "급여대장 표가 아직 없어요. Supabase SQL Editor에서 급여대장-SQL만.sql을 실행하면 입력·조회가 돼요.";
+  "급여대장 표가 아직 없어요. Supabase SQL Editor에서 급여대장-SQL만.sql을 실행해주세요.";
+interface PayrollRow { employee_id: string; month: string; data: PayrollData; updated_at?: string }
 
 const num = (v: any) => {
   const n = Number(String(v ?? "").replace(/,/g, ""));
@@ -67,10 +40,6 @@ const num = (v: any) => {
 };
 const sumItems = (items?: PayrollItem[]) =>
   (items || []).reduce((s, i) => s + num(i.amount), 0);
-const cleanItems = (items: PayrollItem[]) => items
-  .map(i => ({ label: (i.label || "").trim() || "기타", amount: num(i.amount),
-    ...(i.note?.trim() ? { note: i.note.trim() } : {}) }))
-  .filter(i => i.amount !== 0 || i.label !== "기타");
 const normalize = (d: any): PayrollData => ({
   payItems: Array.isArray(d?.payItems) ? d.payItems : [],
   deductItems: Array.isArray(d?.deductItems) ? d.deductItems : [],
@@ -123,269 +92,68 @@ const monthLabel = (m: string) => {
   return `${y}년 ${mo}월`;
 };
 
-export default function Payroll({ me, employees, settings, canProxy, setPrint, privates = [] }: {
-  me: Employee; employees: Employee[]; settings: Settings;
-  canProxy: boolean; setPrint: (node: any) => void;
-  privates?: any[];
+export default function Payroll({ me, settings, setPrint, priv }: {
+  me: Employee; settings: Settings;
+  setPrint: (node: any) => void; priv?: any;
 }) {
   const [rows, setRows] = useState<PayrollRow[]>([]);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [month, setMonth] = useState(todayStr().slice(0, 7));
-  const [selectedId, setSelectedId] = useState(me.id);
-  const [draft, setDraft] = useState<PayrollData>(EMPTY);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState("");
 
-  // 본인 전용 화면에서는 조회 자체를 본인 행으로 한정한다 (서버 정책과 이중 방어).
-  const visibleEmployees = canProxy ? employees : employees.filter(e => e.id === me.id);
-  const selected = visibleEmployees.find(e => e.id === selectedId) || me;
-  // 생년월일은 지금 보고 있는 한 사람 것만 양식에 넘긴다.
-  const selectedPriv = privates.find((p: any) => p.employee_id === selected.id) || {};
-
-  async function load() {
-    setLoading(true);
-    let q = supabase.from("payroll_months")
-      .select("employee_id,month,data,updated_at").order("month");
-    if (!canProxy) q = q.eq("employee_id", me.id);
-    const { data, error } = await q;
-    setLoading(false);
-    if (error) { setLoadError(MIGRATION_MSG); setRows([]); return; }
-    setLoadError("");
-    // 혹시 서버가 더 돌려줘도 화면에서는 본인 것만 남긴다.
-    setRows(((data || []) as PayrollRow[])
-      .filter(r => canProxy || r.employee_id === me.id));
-  }
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const rowOf = (empId: string, m: string) =>
-    rows.find(r => r.employee_id === empId && r.month === m) || null;
-  const saved = rowOf(selected.id, month);
-
-  // 직원·달이 바뀌면 그 달 저장값(없으면 입력 틀)을 편집 칸에 채운다.
   useEffect(() => {
-    setDraft(saved ? normalize(saved.data) : structuredClone(TEMPLATE));
-    setDirty(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected.id, month, saved?.updated_at]);
+    (async () => {
+      // 조회 자체를 본인 행으로 한정한다 (서버 정책과 이중 방어).
+      const { data, error } = await supabase.from("payroll_months")
+        .select("employee_id,month,data,updated_at")
+        .eq("employee_id", me.id).order("month");
+      setLoading(false);
+      if (error) { setLoadError(MIGRATION_MSG); setRows([]); return; }
+      setLoadError("");
+      setRows(((data || []) as PayrollRow[]).filter(r => r.employee_id === me.id));
+    })();
+  }, [me.id]);
 
-  const view: PayrollData = canProxy ? draft : normalize(saved?.data);
+  const saved = rows.find(r => r.month === month) || null;
+  const view = normalize(saved?.data);
   const severanceMonth = severanceAccumulation(view);
 
-  // 퇴직금 누적: 선택한 달까지의 모든 달 부담금·기타 내역을 더한다.
-  // 편집 중인 달은 저장 전 값(draft)으로 바꿔 계산한다.
-  const severanceHistory = useMemo(() => {
-    const mine = rows.filter(r => r.employee_id === selected.id)
-      .map(r => ({ month: r.month, data: normalize(r.data) }))
-      .filter(r => severanceAccumulation(r.data) !== 0);
-    if (canProxy && severanceAccumulation(draft) !== 0
-      && !mine.some(r => r.month === month))
-      mine.push({ month, data: draft });
-    mine.sort((a, b) => a.month.localeCompare(b.month));
+  // 퇴직금 누적: 선택한 달까지의 본인 부담금·기타 내역을 더한다.
+  const severanceCumulative = useMemo(() => {
     let cumulative = 0;
-    return mine.map(r => {
-      const data = canProxy && r.month === month ? draft : r.data;
-      const change = severanceAccumulation(data);
-      cumulative += change;
-      return { month: r.month, items: severanceDisplayItems(data), change, cumulative };
-    });
-  }, [rows, selected.id, month, canProxy, draft]);
-  const severanceCumulative = severanceHistory
-    .filter(h => h.month <= month).at(-1)?.cumulative || 0;
-
-  function updateDraft(next: PayrollData) { setDraft(next); setDirty(true); }
-  const leaveGuard = () => !dirty
-    || confirm("저장 안 한 급여 내용이 있어요. 버리고 이동할까요?");
-  function setItems(key: "payItems" | "deductItems" | "severanceItems" | "calculationItems", items: PayrollItem[]) {
-    updateDraft({ ...draft, [key]: items });
-  }
-  async function save() {
-    if (!canProxy || saving) return;
-    const data: PayrollData = {
-      payItems: cleanItems(draft.payItems),
-      deductItems: cleanItems(draft.deductItems),
-      severanceItems: cleanItems(draft.severanceItems),
-      severanceDetail: Object.fromEntries(Object.entries(draft.severanceDetail || {})
-        .map(([k, v]) => [k, String(v || "").trim()])),
-      calculationItems: cleanCalculationItems(draft.calculationItems),
-      payDate: draft.payDate || "", department: (draft.department || "").trim(),
-      workDays: (draft.workDays || "").trim(),
-      totalWorkHours: (draft.totalWorkHours || "").trim(),
-      overtimeHours: (draft.overtimeHours || "").trim(),
-      nightHours: (draft.nightHours || "").trim(),
-      holidayHours: (draft.holidayHours || "").trim(),
-      hourlyWage: (draft.hourlyWage || "").trim(),
-      familyCount: (draft.familyCount || "").trim(),
-      note: (draft.note || "").trim(),
-    };
-    if (data.payItems.some(i => num(i.amount) < 0) || data.deductItems.some(i => num(i.amount) < 0)) {
-      setMsg("지급·공제 금액은 0원 이상으로 적어주세요. 퇴직금 중간정산·지급만 마이너스로 적을 수 있어요.");
-      return;
+    for (const r of rows) {
+      if (r.month > month) break;
+      cumulative += severanceAccumulation(normalize(r.data));
     }
-    setSaving(true);
-    const { error } = await supabase.from("payroll_months").upsert({
-      employee_id: selected.id, month, data, updated_at: new Date().toISOString(),
-    });
-    setSaving(false);
-    if (error) { setMsg(`저장하지 못했어요: ${error.message}`); return; }
-    setMsg(`${selected.name}님 ${monthLabel(month)} 급여를 저장했어요`);
-    setDirty(false);
-    load();
-  }
-  async function remove() {
-    if (!canProxy || !saved) return;
-    if (!confirm(`${selected.name}님 ${monthLabel(month)} 급여 기록을 지울까요? 퇴직금 내역도 함께 지워져요.`)) return;
-    const { error } = await supabase.from("payroll_months").delete()
-      .eq("employee_id", selected.id).eq("month", month);
-    if (error) { setMsg(`지우지 못했어요: ${error.message}`); return; }
-    setMsg("지웠어요");
-    load();
-  }
-  function copyPrevious() {
-    const prev = rows.filter(r => r.employee_id === selected.id && r.month < month)
-      .sort((a, b) => b.month.localeCompare(a.month))[0];
-    if (!prev) { setMsg("복사할 지난 달 기록이 없어요"); return; }
-    updateDraft(normalize(prev.data));
-    setMsg(`${monthLabel(prev.month)} 내역을 복사했어요. 금액을 확인하고 저장해주세요`);
-  }
-  const formNode = <PayrollPrint month={month} employee={selected} data={view}
-    centerName={settings.center_name} priv={selectedPriv}
+    return cumulative;
+  }, [rows, month]);
+
+  const formNode = <PayrollPrint month={month} employee={me} data={view}
+    centerName={settings.center_name} priv={priv || {}}
     severanceMonth={severanceMonth} severanceCumulative={severanceCumulative} />;
-  function print() {
-    // 인쇄도 지금 보고 있는 한 사람 것만 나간다.
-    setPrint(formNode);
-  }
 
   return <div>
     <div className="card">
       <h3>급여대장</h3>
-      <p className="muted">{canProxy
-        ? "직원 골라 매달 급여를 입력해요. 선생님은 본인 급여명세서만 봐요."
-        : "본인 급여명세서만 보여요. 다른 선생님 급여는 보이지 않아요."}</p>
+      <p className="muted">본인 급여명세서만 보여요.</p>
       <div className="row">
-        <input type="month" style={{ width: 180 }} value={month}
-          onChange={e => { if (e.target.value && leaveGuard()) setMonth(e.target.value); }} />
-        {canProxy && <select style={{ width: 220 }} value={selected.id}
-          onChange={e => { if (leaveGuard()) setSelectedId(e.target.value); }}>
-          {employees.map(e => <option key={e.id} value={e.id}>
-            {e.name} {e.position}{e.id === me.id ? " (나)" : ""}</option>)}
-        </select>}
-        <button onClick={print}>인쇄·PDF</button>
+        <input type="month" style={{ width: 180 }} value={month} aria-label="급여 달"
+          onChange={e => { if (e.target.value) setMonth(e.target.value); }} />
+        {saved && <button onClick={() => setPrint(formNode)}>인쇄·PDF</button>}
       </div>
       {loadError && <p className="err">{loadError}</p>}
-      {msg && <p>{msg}</p>}
       {loading && <p className="muted">불러오는 중…</p>}
     </div>
 
     <div className="card">
       <h4 style={{ marginTop: 0 }}>
-        <b>{selected.name}</b> <span className="muted">{selected.position}</span>
+        <b>{me.name}</b> <span className="muted">{me.position}</span>
         {" · "}{monthLabel(month)} 급여
       </h4>
-      {!saved && !canProxy && !loading &&
-        <p className="muted">이 달 급여 기록이 아직 없어요.</p>}
-      {canProxy
-        ? <>
-          <div className="grid2">
-            <div><label>지급일</label>
-              <input type="date" value={draft.payDate || ""}
-                onChange={e => updateDraft({ ...draft, payDate: e.target.value })} /></div>
-            <div><label>부서</label>
-              <input value={draft.department || ""} placeholder="부서 또는 호봉"
-                onChange={e => updateDraft({ ...draft, department: e.target.value })} /></div>
-            <div><label>비고</label>
-              <input value={draft.note || ""} placeholder="예: 명절수당 포함"
-                onChange={e => updateDraft({ ...draft, note: e.target.value })} /></div>
-          </div>
-          <h4 style={{ margin: "16px 0 6px" }}>근무 정보</h4>
-          <div className="grid2">
-            {([
-              ["workDays", "근로일수", "예: 22"],
-              ["totalWorkHours", "총근로시간수", "예: 181.00"],
-              ["overtimeHours", "연장근로시간수", "예: 6.00"],
-              ["nightHours", "야간근로시간수", ""],
-              ["holidayHours", "휴일근로시간수", ""],
-              ["hourlyWage", "통상시급(원)", "숫자만"],
-              ["familyCount", "가족수", ""],
-            ] as const).map(([key, label, placeholder]) =>
-              <div key={key}><label>{label}</label>
-                <input inputMode="decimal" value={draft[key] || ""} placeholder={placeholder}
-                  onChange={e => updateDraft({ ...draft, [key]: e.target.value })} /></div>)}
-          </div>
-          <ItemEditor title="지급 내역" items={draft.payItems}
-            onChange={items => setItems("payItems", items)} />
-          <ItemEditor title="공제 내역" items={draft.deductItems}
-            onChange={items => setItems("deductItems", items)} />
-          <h4 style={{ margin: "16px 0 6px" }}>퇴직금 부담금 상세내역
-            <span className="muted"> · 부담금합계 {won(severanceBurdenTotal(draft))}</span></h4>
-          <p className="muted" style={{ margin: "0 0 8px" }}>
-            수수료는 부담금합계에만 들어가고, 퇴직금 누적에는 사업주·가입자 부담금과
-            일시전환 부담금만 쌓여요.</p>
-          <div className="grid2">
-            {([
-              ["periodStart", "부담금납입기간 시작", "date"],
-              ["periodEnd", "부담금납입기간 종료", "date"],
-              ["employer", "사업주부담금", "number"],
-              ["employee", "가입자부담금", "number"],
-              ["conversionPeriodStart", "일시전환부담금납입기간 시작", "date"],
-              ["conversionPeriodEnd", "일시전환부담금납입기간 종료", "date"],
-              ["conversionEmployer", "일시전환 사업주부담금", "number"],
-              ["conversionEmployee", "일시전환 가입자부담금", "number"],
-              ["businessFee", "사업자수수료", "number"],
-              ["memberFee", "가입자수수료", "number"],
-            ] as const).map(([key, label, type]) =>
-              <div key={key}><label>{label}</label>
-                <input type={type} inputMode={type === "number" ? "numeric" : undefined}
-                  value={draft.severanceDetail?.[key] || ""}
-                  onChange={e => updateDraft({ ...draft,
-                    severanceDetail: { ...draft.severanceDetail, [key]: e.target.value } })} /></div>)}
-          </div>
-          <ItemEditor title="기타 퇴직금 내역" items={draft.severanceItems}
-            onChange={items => setItems("severanceItems", items)}
-            hint="중간정산·지급처럼 따로 빼거나 더할 것만 적어주세요. 지급은 마이너스(-)예요." />
-          <ItemEditor title="계산방법" items={draft.calculationItems || []}
-            onChange={items => setItems("calculationItems", items)} withNote
-            hint="지급/공제항목, 산출식 또는 산출방법, 금액 순서로 적어주세요." />
-          <div className="row" style={{ marginTop: 14 }}>
-            <button className="primary" disabled={saving} onClick={save}>
-              {saving ? "저장 중…" : dirty ? "저장하기" : "저장됨"}</button>
-            <button onClick={copyPrevious}>지난 달 복사</button>
-            {saved && <button onClick={remove}>이 달 기록 지우기</button>}
-          </div>
-        </>
-        : <>{view.note && <p className="muted">비고: {view.note}</p>}</>}
-      <h4 style={{ margin: "20px 0 8px" }}>급여명세서</h4>
-      <div className="scrollx payroll-preview">{formNode}</div>
+      {!saved && !loading && !loadError &&
+        <p className="muted">이 달 급여명세서가 아직 없어요.</p>}
+      {saved && <div className="scrollx payroll-preview">{formNode}</div>}
     </div>
-
-  </div>;
-}
-
-function ItemEditor({ title, items, onChange, hint, withNote }: {
-  title: string; items: PayrollItem[]; onChange: (items: PayrollItem[]) => void;
-  hint?: string; withNote?: boolean;
-}) {
-  const set = (i: number, patch: Partial<PayrollItem>) =>
-    onChange(items.map((item, j) => j === i ? { ...item, ...patch } : item));
-  return <div style={{ marginTop: 16 }}>
-    <h4 style={{ margin: "0 0 6px" }}>{title}
-      <span className="muted"> · 합계 {won(sumItems(items))}</span></h4>
-    {hint && <p className="muted" style={{ margin: "0 0 8px" }}>{hint}</p>}
-    {items.map((item, i) => <div key={i}
-      className={`payroll-edit-row${withNote ? " payroll-edit-row-note" : ""}`}>
-      <input value={item.label} placeholder="항목 이름" aria-label="항목 이름"
-        onChange={e => set(i, { label: e.target.value })} />
-      {withNote && <input value={item.note || ""} placeholder="산출식 또는 산출방법"
-        aria-label="산출식 또는 산출방법"
-        onChange={e => set(i, { note: e.target.value })} />}
-      <input type="number" inputMode="numeric" value={item.amount} placeholder="금액(원)"
-        aria-label="금액" onChange={e => set(i, { amount: e.target.value })} />
-      <button type="button" aria-label="항목 지우기"
-        onClick={() => onChange(items.filter((_, j) => j !== i))}>×</button>
-    </div>)}
-    <button type="button" onClick={() => onChange([...items, { label: "", amount: "" }])}>
-      + 항목 추가</button>
   </div>;
 }
 
