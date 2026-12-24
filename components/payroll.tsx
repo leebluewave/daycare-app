@@ -5,6 +5,8 @@ import { Employee, Settings, todayStr } from "@/lib/logic";
 
 // 급여대장: 입력 칸 없이 본인 급여명세서만 본다. Lee·원장도 본인 것만 본다.
 // 자료는 매달 받은 명세서로 SQL 입력하고, 서버 정책(payroll_months)도 본인 행만 연다.
+// 열람 잠금: 본인 생년월일 6자리(예: 1986.04.21 → 860421)를 넣어야 열리고,
+// 풀리기 전에는 급여 자료를 불러오지도 않는다.
 export interface PayrollItem { label: string; amount: number | string; note?: string }
 export interface SeveranceDetail {
   periodStart?: string; periodEnd?: string;
@@ -75,10 +77,29 @@ export default function Payroll({ me, settings, setPrint, priv }: {
 }) {
   const [rows, setRows] = useState<PayrollRow[]>([]);
   const [loadError, setLoadError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [month, setMonth] = useState(todayStr().slice(0, 7));
+  const [unlocked, setUnlocked] = useState(false);
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState("");
+  // 등록된 생년월일(YYYY-MM-DD)에서 6자리(YYMMDD)를 만든다.
+  const birthDigits = /^\d{4}-\d{2}-\d{2}/.test(priv?.birth_date || "")
+    ? String(priv.birth_date).replaceAll("-", "").slice(2, 8) : "";
+
+  // 사람이 바뀌면 다시 잠근다.
+  useEffect(() => { setUnlocked(false); setPin(""); setPinError(""); setRows([]); },
+    [me.id]);
+
+  const tryUnlock = (value: string) => {
+    if (!birthDigits) return;
+    if (value === birthDigits) { setUnlocked(true); setPin(""); setPinError(""); }
+    else { setPin(""); setPinError("생년월일이 맞지 않아요. 다시 넣어주세요."); }
+  };
+  const lock = () => { setUnlocked(false); setPin(""); setPinError(""); setRows([]); };
 
   useEffect(() => {
+    if (!unlocked) return;
+    setLoading(true);
     (async () => {
       // 조회 자체를 본인 행으로 한정한다 (서버 정책과 이중 방어).
       const { data, error } = await supabase.from("payroll_months")
@@ -89,7 +110,7 @@ export default function Payroll({ me, settings, setPrint, priv }: {
       setLoadError("");
       setRows(((data || []) as PayrollRow[]).filter(r => r.employee_id === me.id));
     })();
-  }, [me.id]);
+  }, [me.id, unlocked]);
 
   const saved = rows.find(r => r.month === month) || null;
   const view = normalize(saved?.data);
@@ -100,6 +121,31 @@ export default function Payroll({ me, settings, setPrint, priv }: {
     centerName={settings.center_name} priv={priv || {}}
     severanceMonth={severanceMonth} />;
 
+  if (!unlocked) return <div>
+    <div className="card">
+      <h3>급여명세서</h3>
+      <p className="muted">본인 급여명세서만 보여요.
+        생년월일 6자리를 넣으면 열려요. (예: 1986.04.21 → 860421)</p>
+      {birthDigits ? <>
+        <div className="row">
+          <input type="password" inputMode="numeric" autoComplete="off"
+            style={{ width: 180, letterSpacing: 6, textAlign: "center", fontSize: 20 }}
+            value={pin} maxLength={6} placeholder="••••••" aria-label="생년월일 6자리"
+            onChange={e => {
+              const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+              setPin(v); setPinError("");
+              if (v.length === 6) tryUnlock(v);
+            }}
+            onKeyDown={e => { if (e.key === "Enter" && pin.length === 6) tryUnlock(pin); }} />
+          <button className="primary" disabled={pin.length !== 6}
+            onClick={() => tryUnlock(pin)}>열기</button>
+        </div>
+        {pinError && <p className="err">{pinError}</p>}
+      </> : <p className="err">생년월일이 아직 등록돼 있지 않아서 열 수 없어요.
+        왼쪽 메뉴 ‘내 정보·도장’에서 생년월일을 먼저 등록해주세요.</p>}
+    </div>
+  </div>;
+
   return <div>
     <div className="card">
       <h3>급여명세서</h3>
@@ -108,6 +154,7 @@ export default function Payroll({ me, settings, setPrint, priv }: {
         <input type="month" style={{ width: 180 }} value={month} aria-label="급여 달"
           onChange={e => { if (e.target.value) setMonth(e.target.value); }} />
         {saved && <button onClick={() => setPrint(formNode)}>인쇄·PDF</button>}
+        <button onClick={lock}>잠그기</button>
       </div>
       {loadError && <p className="err">{loadError}</p>}
       {loading && <p className="muted">불러오는 중…</p>}
