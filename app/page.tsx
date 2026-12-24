@@ -66,6 +66,8 @@ export default function Home() {
   const [overtimeError, setOvertimeError] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  // 중복 연차 신청 안내 팝업 (신청서 팝업 위에 겹쳐 뜬다)
+  const [duplicatePopup, setDuplicatePopup] = useState("");
   const [showWorklogPreview, setShowWorklogPreview] = useState(true);
 
   const loadBusyRef = useRef(false);
@@ -334,7 +336,9 @@ export default function Home() {
       if (conflict) {
         const when = conflict.start_date === conflict.end_date
           ? conflict.start_date : `${conflict.start_date}~${conflict.end_date}`;
-        setMsg(`이미 ${when}에 ${TYPE_LABEL[conflict.type] || "연차"} 신청이 있어요. 같은 날짜에는 연차를 또 신청할 수 없어요`);
+        const who = emp.id !== me!.id ? `${emp.name}님은 ` : "";
+        const status = conflict.status === "approved" ? "승인 완료된" : "승인 대기 중인";
+        setDuplicatePopup(`${who}이미 ${when}에 ${status} ${TYPE_LABEL[conflict.type] || "연차"} 신청이 있어요. 같은 날짜에는 연차를 또 신청할 수 없어요. 날짜를 바꿔서 다시 신청해주세요.`);
         return;
       }
     }
@@ -358,7 +362,13 @@ export default function Home() {
         ? await supabase.from("leave_requests").update(payload).eq("id", form.id)
             .select("id").single()
         : await supabase.from("leave_requests").insert(payload).select("id").single();
-      if (error || !saved) { setMsg(error?.message || "저장하지 못했어요"); return; }
+      if (error || !saved) {
+        // 화면에서 못 본 신청과 겹쳐 서버가 막은 경우도 같은 팝업으로 알린다.
+        if (error?.message?.includes("같은 날짜에 이미 연차 신청")) {
+          setDuplicatePopup(`${error.message}. 날짜를 바꿔서 다시 신청해주세요.`);
+        } else setMsg(error?.message || "저장하지 못했어요");
+        return;
+      }
       // 출장 증빙서류: 신청이 저장된 뒤 골라둔 파일을 올린다.
       let evidenceMsg = "";
       if (form.type === "trip" && pendingFiles.length) {
@@ -376,7 +386,10 @@ export default function Home() {
   }
   async function decide(r: LeaveRequest, approve: boolean) {
     const { error } = await supabase.rpc("decide_request", { p_id: r.id, p_approve: approve });
-    setMsg(error ? error.message : approve ? "승인했어요" : "반려했어요"); load();
+    if (error?.message?.includes("같은 날짜에 이미 연차 신청")) {
+      setDuplicatePopup(`${error.message}. 겹친 신청 중 한 건을 반려·취소한 뒤 승인해주세요.`);
+    } else setMsg(error ? error.message : approve ? "승인했어요" : "반려했어요");
+    load();
   }
   function requestFormNode(r: LeaveRequest) {
     const emp = empOf(r.employee_id);
@@ -791,6 +804,15 @@ export default function Home() {
           {submitting ? "저장 중…" : form.id ? "수정 저장" : "신청하기"}</button>
         <button onClick={()=>{setPendingFiles([]);setForm(null);}}>닫기</button></div>
     </div></div>}
+
+    {duplicatePopup && <div className="modal duplicate-popup" role="alertdialog" aria-modal="true"
+      aria-labelledby="duplicate-popup-title" onClick={()=>setDuplicatePopup("")}>
+      <div onClick={e=>e.stopPropagation()}>
+        <h3 id="duplicate-popup-title">중복 연차라 신청할 수 없어요</h3>
+        <p>{duplicatePopup}</p>
+        <button className="primary" autoFocus onClick={()=>setDuplicatePopup("")}>확인</button>
+      </div>
+    </div>}
   </div>
   <div className="print-area">{printNode}</div>
   </>;
