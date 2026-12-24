@@ -6,8 +6,9 @@ import { Employee, Settings, todayStr } from "@/lib/logic";
 // 급여명세서: 입력 칸 없이 각자 본인 것만 보고, 지정 관리자(Lee)만 전 직원 것을 본다.
 // 원장·직원·설정 관리/승인관리 등 다른 권한이 있어도 남의 급여는 열리지 않는다.
 // 자료는 매달 받은 명세서로 SQL 입력하고, 서버 정책(payroll_months)도 본인+Lee만 연다.
-// 열람 잠금: 본인 생년월일 6자리(예: 1986.04.21 → 860421)를 넣어야 열리고,
-// 풀리기 전에는 급여 자료를 불러오지도 않는다.
+// 열람 잠금: 지정 관리자(Lee)는 생년월일 없이 바로 열리고,
+// 다른 선생님은 본인 생년월일 6자리(예: 1986.04.21 → 860421)를 넣어야 열린다.
+// 잠금이 풀리기 전에는 급여 자료를 불러오지도 않는다.
 export interface PayrollItem { label: string; amount: number | string; note?: string }
 export interface SeveranceDetail {
   periodStart?: string; periodEnd?: string;
@@ -85,16 +86,17 @@ export default function Payroll({ me, employees, canSeeAll, settings, setPrint, 
   const target = (canSeeAll && (employees || []).find(e => e.id === targetId)) || me;
   const targetPriv = target.id === me.id ? priv
     : (privAll || []).find((x: any) => x.employee_id === target.id) || {};
-  const [unlocked, setUnlocked] = useState(false);
+  // Lee(canSeeAll)는 잠금 없이 바로 연다. 다른 선생님만 생년월일 잠금.
+  const [unlocked, setUnlocked] = useState(!!canSeeAll);
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState("");
   // 등록된 생년월일(YYYY-MM-DD)에서 6자리(YYMMDD)를 만든다.
   const birthDigits = /^\d{4}-\d{2}-\d{2}/.test(priv?.birth_date || "")
     ? String(priv.birth_date).replaceAll("-", "").slice(2, 8) : "";
 
-  // 사람이 바뀌면 다시 잠근다.
-  useEffect(() => { setUnlocked(false); setPin(""); setPinError(""); setRows([]);
-    setTargetId(me.id); }, [me.id]);
+  // 사람이 바뀌면 다시 잠근다. Lee는 잠금 없이 바로 열린다.
+  useEffect(() => { setUnlocked(!!canSeeAll); setPin(""); setPinError(""); setRows([]);
+    setTargetId(me.id); }, [me.id, canSeeAll]);
 
   const tryUnlock = (value: string) => {
     if (!birthDigits) return;
@@ -104,7 +106,7 @@ export default function Payroll({ me, employees, canSeeAll, settings, setPrint, 
   const lock = () => { setUnlocked(false); setPin(""); setPinError(""); setRows([]); };
 
   useEffect(() => {
-    if (!unlocked) return;
+    if (!unlocked && !canSeeAll) return;
     setLoading(true);
     (async () => {
       // Lee가 아니면 조회 자체를 본인 행으로 한정한다 (서버 정책과 이중 방어).
@@ -129,12 +131,10 @@ export default function Payroll({ me, employees, canSeeAll, settings, setPrint, 
     centerName={settings.center_name} priv={targetPriv || {}}
     severanceMonth={severanceMonth} />;
 
-  if (!unlocked) return <div>
+  if (!unlocked && !canSeeAll) return <div>
     <div className="card">
       <h3>급여명세서</h3>
-      <p className="muted">{canSeeAll
-        ? "전 직원 급여명세서를 볼 수 있어요. 본인 생년월일 6자리를 넣으면 열려요."
-        : "본인 급여명세서만 보여요. 생년월일 6자리를 넣으면 열려요."}
+      <p className="muted">본인 급여명세서만 보여요. 생년월일 6자리를 넣으면 열려요.
         (예: 1986.04.21 → 860421)</p>
       {birthDigits ? <>
         <div className="row">
@@ -171,7 +171,7 @@ export default function Payroll({ me, employees, canSeeAll, settings, setPrint, 
         <input type="month" style={{ width: 180 }} value={month} aria-label="급여 달"
           onChange={e => { if (e.target.value) setMonth(e.target.value); }} />
         {saved && <button onClick={() => setPrint(formNode)}>인쇄·PDF</button>}
-        <button onClick={lock}>잠그기</button>
+        {!canSeeAll && <button onClick={lock}>잠그기</button>}
       </div>
       {loadError && <p className="err">{loadError}</p>}
       {loading && <p className="muted">불러오는 중…</p>}
