@@ -34,6 +34,7 @@ export interface PayrollData {
   deductItems: PayrollItem[];    // 공제 내역
   severanceItems: PayrollItem[]; // 기타 퇴직금 내역 (적립 +, 중간정산·지급은 -)
   severanceDetail?: SeveranceDetail; // 퇴직금 부담금 상세내역 (개인 양식 계산방법의 연장근로수당 밑에 적는다)
+  severanceCumulative?: number | string; // 누적적립금 (퇴직적립금 바로 밑 줄, 준 누적표 금액 그대로)
   calculationItems?: PayrollItem[]; // 계산방법 (항목·산출식(note)·금액)
   payDate?: string;              // 지급일
   department?: string;           // 부서
@@ -66,6 +67,7 @@ const normalize = (d: any): PayrollData => ({
   severanceItems: Array.isArray(d?.severanceItems) ? d.severanceItems : [],
   severanceDetail: d?.severanceDetail && typeof d.severanceDetail === "object"
     ? d.severanceDetail : {},
+  severanceCumulative: d?.severanceCumulative ?? "",
   calculationItems: Array.isArray(d?.calculationItems) ? d.calculationItems : [],
   payDate: d?.payDate || "", department: d?.department || "",
   workDays: d?.workDays || "", totalWorkHours: d?.totalWorkHours || "",
@@ -347,7 +349,8 @@ export default function Payroll({ me, employees, canSeeAll, settings, setPrint, 
 }
 
 // 개인 급여명세서 인쇄: 실제 양식 구조, 한 사람 것만, 흰 종이 A4 세로 한 장.
-// 퇴직적립금은 계산방법의 연장근로수당 바로 밑 한 줄로만 적는다.
+// 퇴직적립금은 계산방법의 연장근로수당 바로 밑 한 줄로만 적고,
+// 그 바로 밑에 누적적립금 한 줄을 더 적는다.
 // 전 직원 가입자별 부담금 표는 만들지 않는다.
 export function PayrollPrint({ month, employee, data, centerName, priv,
   severanceMonth }: any) {
@@ -362,9 +365,10 @@ export function PayrollPrint({ month, employee, data, centerName, priv,
       <span>{num(i.amount) !== 0 ? fmtNum(i.amount) : ""}</span>
     </div>);
   const calc = cleanCalculationItems(d.calculationItems);
-  // 퇴직금은 상세내역 없이 한 줄만 적는다.
+  // 퇴직금은 상세내역 없이 퇴직적립금·누적적립금 두 줄만 적는다.
   const severanceRows: PayrollItem[] = [
     { label: "퇴직적립금", amount: severanceMonth },
+    { label: "누적적립금", amount: d.severanceCumulative ?? "" },
   ];
   const overtimeIdx = calc.findIndex(i => i.label.trim() === "연장근로수당");
   const calcDisplay = overtimeIdx >= 0
