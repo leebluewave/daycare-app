@@ -120,7 +120,7 @@ export default function Payroll({ me, settings, setPrint, priv }: {
       </h4>
       {!saved && !loading && !loadError &&
         <p className="muted">이 달 급여명세서가 아직 없어요.</p>}
-      {saved && <div className="scrollx payroll-preview">{formNode}</div>}
+      {saved && <div className="payroll-preview">{formNode}</div>}
     </div>
   </div>;
 }
@@ -162,7 +162,8 @@ export function PayrollPrint({ month, employee, data, centerName, priv,
       <span>직위 : {employee?.position || ""}</span><span />
     </div>
 
-    <table className="sheet payroll-form-detail" style={{ fontSize: detailFont }}>
+    <table className="sheet payroll-form-detail"
+      style={{ ["--payroll-detail-font" as any]: detailFont }}>
       <colgroup><col style={{ width: "27%" }} /><col style={{ width: "23%" }} />
         <col style={{ width: "27%" }} /><col style={{ width: "23%" }} /></colgroup>
       <tbody>

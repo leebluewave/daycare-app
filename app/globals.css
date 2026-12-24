@@ -579,10 +579,14 @@ label.admin-perm-check input{width:20px;height:20px;flex:none;accent-color:#b07d
 .admin-save{width:100%;min-height:50px;font-size:16px;margin-top:6px}
 
 /* 급여대장: 본인 전용, 베이지 화면 / 인쇄는 흰 종이 */
-/* 급여명세서 양식 미리보기: 인쇄 양식 그대로 A4 세로 비율, 폰에서는 가로로 민다 */
-.payroll-preview{border:1px solid #dcc7a3;border-radius:12px;background:#fff!important}
-.payroll-preview .form-page.payroll-page{min-width:780px;aspect-ratio:210/297;
-  padding:30px 42px 24px;display:flex;flex-direction:column}
+/* 급여명세서 양식 미리보기: 인쇄 양식 그대로 A4 세로 비율.
+   가로 스크롤 없이 한 번에 보이게, 780px 설계 폭을 화면 폭에 맞춰
+   글자·여백·칸 높이까지 같은 비율로 줄인다(cqw = 미리보기 폭의 1%).
+   인쇄 양식은 .payroll-preview 밖이라 이 규칙이 닿지 않는다. */
+.payroll-preview{border:1px solid #dcc7a3;border-radius:12px;background:#fff!important;
+  overflow:hidden;container-type:inline-size}
+.payroll-preview .form-page.payroll-page{width:100%;min-width:0;aspect-ratio:210/297;
+  padding:3.846cqw 5.385cqw 3.077cqw;display:flex;flex-direction:column}
 .form-page.payroll-page{color:#000!important;background:#fff!important}
 .payroll-form-title{text-align:center;font-size:24px;margin:0 0 18px;color:#000}
 .payroll-form-head{display:grid;grid-template-columns:1.25fr 1fr .95fr;gap:7px 18px;
@@ -607,8 +611,27 @@ table.payroll-form-calc{font-size:12.5px}
 table.payroll-form-calc td{height:23px}
 table.payroll-form-calc td.l{text-align:left}
 .payroll-form-foot{margin:14px 0 0;font-size:12.5px;color:#000}
-@media(max-width:560px){
-      }
+table.payroll-form-detail{font-size:calc(var(--payroll-detail-font,12)*1px)}
+/* 미리보기 안쪽 치수만 설계 폭(780px) 대비 비율로 바꾼다 */
+.payroll-preview .payroll-form-title{font-size:3.077cqw;margin:0 0 2.308cqw}
+.payroll-preview .payroll-form-head{gap:.897cqw 2.308cqw;font-size:1.667cqw;
+  margin-bottom:1.538cqw}
+.payroll-preview .payroll-form-head span{min-width:0}
+.payroll-preview table.payroll-form-detail{
+  font-size:calc(var(--payroll-detail-font,12)*.1282cqw)}
+.payroll-preview table.payroll-form-detail th,.payroll-preview table.payroll-form-detail td,
+.payroll-preview table.payroll-form-calc th,.payroll-preview table.payroll-form-calc td{
+  padding:.513cqw .897cqw;height:3.077cqw}
+.payroll-preview table.payroll-form-detail .payroll-band,
+.payroll-preview table.payroll-form-calc .payroll-band{font-size:1.795cqw}
+.payroll-preview table.payroll-form-detail td.payroll-detail-cell{
+  padding:.641cqw 1.026cqw;height:42.308cqw}
+.payroll-preview .payroll-form-line{gap:1.026cqw}
+.payroll-preview .payroll-metrics{gap:.641cqw 3.59cqw;font-size:1.603cqw;
+  margin:1.154cqw .256cqw 1.282cqw}
+.payroll-preview table.payroll-form-calc{font-size:1.603cqw}
+.payroll-preview table.payroll-form-calc td{height:2.949cqw}
+.payroll-preview .payroll-form-foot{margin:1.795cqw 0 0;font-size:1.603cqw}
 @media print{
   .form-page.payroll-page{page:form-portrait;height:295mm;max-height:295mm;
     overflow:hidden;padding:10mm 14mm 8mm}
