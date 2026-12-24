@@ -327,17 +327,14 @@ export default function Home() {
     if (form.type !== "trip" && days <= 0) {
       setMsg("일요일만으로는 휴가를 신청할 수 없어요. 기간을 다시 골라주세요"); return;
     }
-    // 같은 날짜 연차 중복 방지 (신청서를 두 번 써도, 다른 선생님과 겹쳐도 막는다).
-    // 화면에서 못 보는 다른 선생님 승인 대기 신청은 서버 트리거가 같은 기준으로 막는다.
+    // 같은 사람 같은 날짜 연차 중복 방지 (신청서를 두 번 써도 막는다).
+    // 다른 선생님과 같은 날짜인 건 괜찮다. 서버 트리거도 같은 기준으로 막는다.
     if (form.status !== "rejected" && form.status !== "cancelled") {
-      const conflict = findLeaveDateConflict(requests, form.type, form.start_date, endDate, form.id);
+      const conflict = findLeaveDateConflict(requests, emp.id, form.type, form.start_date, endDate, form.id);
       if (conflict) {
-        const who = empOf(conflict.employee_id);
         const when = conflict.start_date === conflict.end_date
           ? conflict.start_date : `${conflict.start_date}~${conflict.end_date}`;
-        setMsg(who && who.id === emp.id
-          ? `이미 ${when}에 ${TYPE_LABEL[conflict.type] || "연차"} 신청이 있어요. 같은 날짜에는 연차를 또 신청할 수 없어요`
-          : `이미 ${who ? `${who.name}님 ` : ""}${when} ${TYPE_LABEL[conflict.type] || "연차"} 신청이 있어요. 같은 날짜에는 연차를 신청할 수 없어요`);
+        setMsg(`이미 ${when}에 ${TYPE_LABEL[conflict.type] || "연차"} 신청이 있어요. 같은 날짜에는 연차를 또 신청할 수 없어요`);
         return;
       }
     }

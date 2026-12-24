@@ -645,24 +645,25 @@ drop trigger if exists guard_leave_request_document_lock on public.leave_request
 create trigger guard_leave_request_document_lock before insert or update or delete on public.leave_requests
   for each row execute function public.guard_leave_request_document_lock();
 
--- 같은 날짜 연차 중복 방지: 연차·반차·시간연차는 승인 대기/승인 완료 신청이
--- 같은 날짜에 이미 있으면(본인이든 다른 선생님이든, 신청서를 두 번 써도)
--- 새로 만들거나 그 날짜로 옮기거나 승인할 수 없다. 반려·취소는 막지 않는다.
--- 화면에서 못 보는 다른 선생님 승인 대기 신청까지 서버에서 같은 기준으로 막는다.
+-- 같은 사람 같은 날짜 연차 중복 방지: 연차·반차·시간연차는 같은 사람의
+-- 승인 대기/승인 완료 신청이 같은 날짜에 이미 있으면(신청서를 두 번 써도)
+-- 새로 만들거나 그 날짜로 옮기거나 승인할 수 없다. 다른 선생님과 같은
+-- 날짜인 건 괜찮다(하루 한 명만 연차가 아니다). 반려·취소는 막지 않는다.
 create or replace function public.guard_leave_request_same_date() returns trigger
 language plpgsql security definer set search_path = public, extensions as $$
 begin
   if new.type in ('annual','am_half','pm_half','hourly')
      and new.status in ('pending','approved') then
-    -- 동시에 두 신청이 들어와도 한 건만 통과하게 직렬화한다.
-    perform pg_advisory_xact_lock(hashtext('leave_requests_same_date'));
+    -- 같은 사람의 동시 신청만 직렬화한다 (다른 선생님 신청은 서로 안 막음).
+    perform pg_advisory_xact_lock(hashtext('leave_requests_same_date:' || new.employee_id::text));
     if exists (select 1 from public.leave_requests r
         where r.id <> new.id
+          and r.employee_id = new.employee_id
           and r.type in ('annual','am_half','pm_half','hourly')
           and r.status in ('pending','approved')
           and r.start_date <= new.end_date
           and r.end_date >= new.start_date) then
-      raise exception '같은 날짜에 이미 연차 신청이 있어요. 같은 날짜에는 연차를 신청할 수 없어요';
+      raise exception '같은 날짜에 이미 연차 신청이 있어요. 같은 날짜에는 연차를 또 신청할 수 없어요';
     end if;
   end if;
   return new;
