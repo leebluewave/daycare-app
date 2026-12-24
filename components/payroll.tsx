@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Employee, Settings, todayStr } from "@/lib/logic";
 
-// 급여대장: 입력 칸 없이 본인 급여명세서만 본다. Lee·원장도 본인 것만 본다.
-// 자료는 매달 받은 명세서로 SQL 입력하고, 서버 정책(payroll_months)도 본인 행만 연다.
+// 급여명세서: 입력 칸 없이 각자 본인 것만 보고, 지정 관리자(Lee)만 전 직원 것을 본다.
+// 원장·직원·설정 관리/승인관리 등 다른 권한이 있어도 남의 급여는 열리지 않는다.
+// 자료는 매달 받은 명세서로 SQL 입력하고, 서버 정책(payroll_months)도 본인+Lee만 연다.
 // 열람 잠금: 본인 생년월일 6자리(예: 1986.04.21 → 860421)를 넣어야 열리고,
 // 풀리기 전에는 급여 자료를 불러오지도 않는다.
 export interface PayrollItem { label: string; amount: number | string; note?: string }
@@ -71,14 +72,19 @@ const monthLabel = (m: string) => {
   return `${y}년 ${mo}월`;
 };
 
-export default function Payroll({ me, settings, setPrint, priv }: {
-  me: Employee; settings: Settings;
-  setPrint: (node: any) => void; priv?: any;
+export default function Payroll({ me, employees, canSeeAll, settings, setPrint, priv, privAll }: {
+  me: Employee; employees?: Employee[]; canSeeAll?: boolean; settings: Settings;
+  setPrint: (node: any) => void; priv?: any; privAll?: any[];
 }) {
   const [rows, setRows] = useState<PayrollRow[]>([]);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
   const [month, setMonth] = useState(todayStr().slice(0, 7));
+  // Lee만 직원 선택 가능. 그 외에는 항상 본인으로 고정한다.
+  const [targetId, setTargetId] = useState(me.id);
+  const target = (canSeeAll && (employees || []).find(e => e.id === targetId)) || me;
+  const targetPriv = target.id === me.id ? priv
+    : (privAll || []).find((x: any) => x.employee_id === target.id) || {};
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState("");
@@ -87,8 +93,8 @@ export default function Payroll({ me, settings, setPrint, priv }: {
     ? String(priv.birth_date).replaceAll("-", "").slice(2, 8) : "";
 
   // 사람이 바뀌면 다시 잠근다.
-  useEffect(() => { setUnlocked(false); setPin(""); setPinError(""); setRows([]); },
-    [me.id]);
+  useEffect(() => { setUnlocked(false); setPin(""); setPinError(""); setRows([]);
+    setTargetId(me.id); }, [me.id]);
 
   const tryUnlock = (value: string) => {
     if (!birthDigits) return;
@@ -101,31 +107,35 @@ export default function Payroll({ me, settings, setPrint, priv }: {
     if (!unlocked) return;
     setLoading(true);
     (async () => {
-      // 조회 자체를 본인 행으로 한정한다 (서버 정책과 이중 방어).
-      const { data, error } = await supabase.from("payroll_months")
-        .select("employee_id,month,data,updated_at")
-        .eq("employee_id", me.id).order("month");
+      // Lee가 아니면 조회 자체를 본인 행으로 한정한다 (서버 정책과 이중 방어).
+      let q = supabase.from("payroll_months")
+        .select("employee_id,month,data,updated_at").order("month");
+      if (!canSeeAll) q = q.eq("employee_id", me.id);
+      const { data, error } = await q;
       setLoading(false);
       if (error) { setLoadError(MIGRATION_MSG); setRows([]); return; }
       setLoadError("");
-      setRows(((data || []) as PayrollRow[]).filter(r => r.employee_id === me.id));
+      setRows(((data || []) as PayrollRow[])
+        .filter(r => canSeeAll || r.employee_id === me.id));
     })();
-  }, [me.id, unlocked]);
+  }, [me.id, unlocked, canSeeAll]);
 
-  const saved = rows.find(r => r.month === month) || null;
+  const saved = rows.find(r => r.month === month && r.employee_id === target.id) || null;
   const view = normalize(saved?.data);
   const severanceMonth = severanceAccumulation(view);
 
 
-  const formNode = <PayrollPrint month={month} employee={me} data={view}
-    centerName={settings.center_name} priv={priv || {}}
+  const formNode = <PayrollPrint month={month} employee={target} data={view}
+    centerName={settings.center_name} priv={targetPriv || {}}
     severanceMonth={severanceMonth} />;
 
   if (!unlocked) return <div>
     <div className="card">
       <h3>급여명세서</h3>
-      <p className="muted">본인 급여명세서만 보여요.
-        생년월일 6자리를 넣으면 열려요. (예: 1986.04.21 → 860421)</p>
+      <p className="muted">{canSeeAll
+        ? "전 직원 급여명세서를 볼 수 있어요. 본인 생년월일 6자리를 넣으면 열려요."
+        : "본인 급여명세서만 보여요. 생년월일 6자리를 넣으면 열려요."}
+        (예: 1986.04.21 → 860421)</p>
       {birthDigits ? <>
         <div className="row">
           <input type="password" inputMode="numeric" autoComplete="off"
@@ -149,8 +159,15 @@ export default function Payroll({ me, settings, setPrint, priv }: {
   return <div>
     <div className="card">
       <h3>급여명세서</h3>
-      <p className="muted">본인 급여명세서만 보여요.</p>
+      <p className="muted">{canSeeAll
+        ? "전 직원 급여명세서를 볼 수 있어요. 직원을 골라 확인하세요."
+        : "본인 급여명세서만 보여요."}</p>
       <div className="row">
+        {canSeeAll && <select style={{ width: 200 }} value={target.id}
+          aria-label="급여명세서 직원" onChange={e => setTargetId(e.target.value)}>
+          {(employees || [me]).map(e =>
+            <option key={e.id} value={e.id}>{e.name} {e.position}</option>)}
+        </select>}
         <input type="month" style={{ width: 180 }} value={month} aria-label="급여 달"
           onChange={e => { if (e.target.value) setMonth(e.target.value); }} />
         {saved && <button onClick={() => setPrint(formNode)}>인쇄·PDF</button>}
@@ -162,7 +179,7 @@ export default function Payroll({ me, settings, setPrint, priv }: {
 
     <div className="card">
       <h4 style={{ marginTop: 0 }}>
-        <b>{me.name}</b> <span className="muted">{me.position}</span>
+        <b>{target.name}</b> <span className="muted">{target.position}</span>
         {" · "}{monthLabel(month)} 급여
       </h4>
       {!saved && !loading && !loadError &&
