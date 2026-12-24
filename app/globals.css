@@ -577,3 +577,23 @@ label.admin-perm-check{display:flex!important;gap:8px;align-items:center;margin:
 label.admin-perm-check.on{background:#ecd9b4!important;border-color:#c9a45f;font-weight:700;color:#543d12}
 label.admin-perm-check input{width:20px;height:20px;flex:none;accent-color:#b07d2b}
 .admin-save{width:100%;min-height:50px;font-size:16px;margin-top:6px}
+
+/* 급여대장: 본인 전용, 베이지 화면 / 인쇄는 흰 종이 */
+.payroll-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:10px 0}
+.payroll-summary>div{background:#fdf6e7!important;border:1px solid #ecdcbd;border-radius:14px;padding:10px 12px}
+.payroll-summary span{display:block;color:#8a765c;font-size:12.5px;margin-bottom:2px}
+.payroll-summary b{font-size:17px}
+.payroll-summary .payroll-net{background:#ecd9b4!important;border-color:#c9a45f}
+.payroll-overview{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+button.payroll-person{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border-radius:14px;padding:10px 12px}
+.payroll-edit-row{display:grid;grid-template-columns:1fr 150px 44px;gap:8px;margin-bottom:8px}
+.payroll-edit-row button{padding:6px}
+table.payroll-table th,table.payroll-table td{padding:7px 9px;font-size:13.5px}
+@media(max-width:560px){
+  .payroll-edit-row{grid-template-columns:1fr 118px 40px}
+  /* 하단 탭이 7개라 폰에서 글자를 조금 줄여 한 줄에 들어가게 한다 */
+  nav.bottom button{font-size:11px;padding:12px 0;letter-spacing:-.5px}
+}
+@media print{
+  .form-page.payroll-page{page:form-portrait;overflow:visible;height:auto;max-height:none}
+}

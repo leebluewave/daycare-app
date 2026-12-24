@@ -11,6 +11,7 @@ import Schedule from "@/components/schedule";
 import LeaveLedger from "@/components/leave-ledger";
 import Approvals from "@/components/approvals";
 import Overtime, { OvertimePrint } from "@/components/overtime";
+import Payroll from "@/components/payroll";
 import DocumentApprovalBar from "@/components/document-approval";
 import { AttachmentList, EVIDENCE_ACCEPT, EVIDENCE_BUCKET, EVIDENCE_NOTICE,
   checkEvidenceFiles, fmtBytes, uploadEvidence } from "@/components/attachments";
@@ -666,6 +667,11 @@ export default function Home() {
       isFinalApprover={isFinalApprover} reviewer={manager} approver={approver}
       setPrint={setPrintNode} />}
 
+    {/* 급여대장: 본인 것만 보인다. 전 직원은 지정 관리자(Lee)와 최종 결재자(원장)만,
+        입력·수정은 Lee만. 다른 권한으로는 남의 급여가 열리지 않는다. */}
+    {tab === "payroll" && <Payroll me={me} employees={employees} settings={settings}
+      canProxy={canProxy} isFinalApprover={isFinalApprover} setPrint={setPrintNode} />}
+
     {/* 교사 근무시간 안내는 권한과 상관없이 연결된 모든 교직원이 볼 수 있다.
         수정·저장은 지정 관리자(Lee)와 '교사 근무시간 안내 수정' 권한을
         배분받은 담당 교사만 가능하다. */}
@@ -680,7 +686,7 @@ export default function Home() {
     {tab === "mine" && <Mine me={me} priv={priv} reload={load} setMsg={setMsg} />}
 
     <nav className="bottom">
-      {[["today","오늘 출근"],["requests","휴가·출장"],["operation","운영일지"],["worklog","근무상황부"],["overtime","초과근무"],["admin","관리자"]]
+      {[["today","오늘 출근"],["requests","휴가·출장"],["operation","운영일지"],["worklog","근무상황부"],["overtime","초과근무"],["payroll","급여대장"],["admin","관리자"]]
         .map(([k,label])=><button key={k} className={tab===k?"sel":""}
           onClick={()=>{ if (k==="operation") setOperationWeek(null); setTab(k); }}>{label}</button>)}
     </nav>
