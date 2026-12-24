@@ -102,7 +102,7 @@ export default function Payroll({ me, settings, setPrint, priv }: {
 
   return <div>
     <div className="card">
-      <h3>급여대장</h3>
+      <h3>급여명세서</h3>
       <p className="muted">본인 급여명세서만 보여요.</p>
       <div className="row">
         <input type="month" style={{ width: 180 }} value={month} aria-label="급여 달"

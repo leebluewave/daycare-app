@@ -696,7 +696,7 @@ export default function Home() {
       {canSeeLedger &&
         <button onClick={()=>{setTab("ledger");setDrawer(false);}}>
           {canSeeAllLedger ? "연차 관리대장" : "내 연차대장"}</button>}
-      <button onClick={()=>{setTab("payroll");setDrawer(false);}}>급여대장</button>
+      <button onClick={()=>{setTab("payroll");setDrawer(false);}}>급여명세서</button>
       <button onClick={()=>{setTab("mine");setDrawer(false);}}>내 정보·도장</button>
       {canSeeApprovals &&
         <button onClick={()=>{setTab("approvals");setDrawer(false);}}>
