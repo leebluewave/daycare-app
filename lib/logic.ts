@@ -113,6 +113,16 @@ export function requestDays(type: string, a: string, b: string, st: string, et: 
   if (!a || !b || b < a) return 0;
   return eachDate(a,b).filter(d => { const w = new Date(d+"T00:00:00").getDay(); return w !== 0; }).length;
 }
+// 같은 날짜 연차 중복 방지: 연차·반차·시간연차는 승인 대기/승인 완료 신청이
+// 같은 날짜에 이미 있으면(본인이든 다른 선생님이든, 신청서를 두 번 써도)
+// 새로 만들거나 그 날짜로 옮길 수 없다. 반려·취소된 신청은 막지 않는다.
+export function findLeaveDateConflict(reqs: LeaveRequest[], type: string,
+  startDate: string, endDate: string, excludeId?: string | null) {
+  if (!DEDUCT.has(type)) return null;
+  return reqs.find(r => r.id !== excludeId && DEDUCT.has(r.type)
+    && (r.status === "pending" || r.status === "approved")
+    && r.start_date <= endDate && r.end_date >= startDate) || null;
+}
 export function remainingLeave(emp: Employee, reqs: LeaveRequest[]) {
   const used = reqs.filter(r => r.employee_id === emp.id && r.status === "approved" && DEDUCT.has(r.type))
     .reduce((s,r) => s + Number(r.days||0), 0);

@@ -239,6 +239,14 @@ export default function LeaveLedger({ employees, requests, settings, canEdit, se
     const days = Number(manual.days);
     if (!manual.date) { setMsg("날짜를 골라주세요."); return; }
     if (DEDUCT.has(manual.type) && !(days > 0)) { setMsg("일수를 적어주세요."); return; }
+    // 같은 날짜 연차 중복 방지: 이미 그 날짜에 연차(승인 신청·수동 내역)가 있으면
+    // 또 넣지 않는다. 오전반차+오후반차처럼 서로 다른 반차는 허용한다.
+    const dup = (r.hist || []).find((h:any)=>h.date === manual.date
+      && (h.type === manual.type || h.type === "annual" || manual.type === "annual"));
+    if (dup) {
+      setMsg(`${r.emp.name}님은 ${manual.date}에 이미 ${HIST_LABEL[dup.type] || dup.type} 내역이 있어요. 같은 날짜에는 연차를 또 넣을 수 없어요`);
+      return;
+    }
     const entry = { id: Math.random().toString(36).slice(2)+Date.now().toString(36),
       type: manual.type, date: manual.date, days: DEDUCT.has(manual.type) ? days : 0,
       memo: manual.memo?.trim() || undefined, manual: true };

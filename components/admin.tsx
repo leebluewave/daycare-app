@@ -157,6 +157,10 @@ export default function Admin({ employees: rawEmployees, settings, requests, rel
       if (name === "이름") continue;
       if (!POSITIONS.includes(position)) { setMsg(`${i+1}번째 줄 직급을 확인해줘: ${position}`); return; }
       if (Number(used||0) > Number(gen||0)) { setMsg(`${i+1}번째 줄 ${name}: 그전 사용일수가 생성 개수보다 많아요`); return; }
+      // 같은 사람을 두 번 등록하면 연차도 따로 쌓이므로 중복 등록을 막는다.
+      if (employees.some((e:any)=>e.name === name) || rows.some(r=>r.name === name)) {
+        setMsg(`${i+1}번째 줄 ${name}: 이미 등록된 이름이에요. 중복 등록은 안 돼요`); return;
+      }
       rows.push({ name, position, work_start_date: start || null,
         leave_generated: Number(gen||0), leave_used_before: Number(used||0), permissions: {...blankPerms} });
     }
