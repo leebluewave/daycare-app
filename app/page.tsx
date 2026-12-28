@@ -663,7 +663,7 @@ export default function Home() {
           {showWorklogPreview ? "접기" : "펼치기"}</button>
       </div>
       {showWorklogPreview && <>
-        <p className="muted">인쇄 양식 그대로예요. 폰에서는 옆으로 밀어 볼 수 있어요.</p>
+        <p className="muted">인쇄 양식 그대로예요.</p>
         <div className="scrollx worklog-preview">{workLogForm}</div>
       </>}
     </div>}
