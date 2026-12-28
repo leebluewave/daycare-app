@@ -214,7 +214,7 @@ return <div className="form-page worklog-page">
 </thead>
 <tbody>
 {rows.map((r: LeaveRequest) => <tr key={r.id}>
-<td>{r.type === "unpaid"? <>무급<br />휴가</>: TYPE_LABEL[r.type]}</td>
+<td>{r.type === "unpaid"? <>무급<br />휴가</>: r.type === "family_event"? <>경조<br />휴가</>: TYPE_LABEL[r.type]}</td>
 <td>{r.start_date}{r.end_date!== r.start_date? <><br />~ {r.end_date}</>: ""}
 {r.start_time? <><br />({r.start_time} ~ {r.end_time})</>: ""}</td>
 <td>{r.days}</td>
