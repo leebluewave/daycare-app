@@ -19,7 +19,7 @@ export async function GET(req: Request) {
     data.days = data.days || {}; data.days[date] = data.days[date] || {};
     for (const [k, v] of Object.entries(dust)) {
       if (!data.days[date][k] && !data.days[date][k+"_manual"]) {
-        data.days[date][k] = `${v.value} ${v.grade}`; filled++;
+        data.days[date][k] = `${v.grade}${v.value}`; filled++;
       }
     }
     data.dustSource = `한국환경공단 에어코리아 (${station})`;

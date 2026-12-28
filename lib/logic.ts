@@ -133,6 +133,12 @@ export function dustGrade(kind: "pm10"|"pm25", v: number) {
   if (kind === "pm10") return v<=30?"좋음":v<=80?"보통":v<=150?"나쁨":"매우나쁨";
   return v<=15?"좋음":v<=35?"보통":v<=75?"나쁨":"매우나쁨";
 }
+// 미세먼지 표시는 "보통33"처럼 등급 먼저, 숫자 뒤에 붙여서 (예전 "33 보통"도 바꿔 보여줌)
+export function formatDust(v?: string) {
+  if (!v) return "";
+  const m = String(v).trim().match(/^(\d+)\s*(좋음|보통|나쁨|매우나쁨)$/);
+  return m ? `${m[2]}${m[1]}` : v;
+}
 export function calcTrip(position: string, t: Record<string,any>, rates: Record<string,number>) {
   const r = (k:string,d:number)=> Number(rates?.[k] ?? d);
   let transport=0, daily=0, meal=0, lodging=0;

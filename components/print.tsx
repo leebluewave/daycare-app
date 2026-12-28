@@ -1,5 +1,5 @@
 "use client";
-import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, operationManager, adminManager, sortEmployees, SINGLE_DAY_TYPES} from "@/lib/logic";
+import { Employee, LeaveRequest, Settings, TYPE_LABEL, won, weekday, eachDate, ATT_LABEL, effectiveClass, operationManager, adminManager, sortEmployees, SINGLE_DAY_TYPES, formatDust} from "@/lib/logic";
 
 export function Stamp({ emp, small}: { emp?: Employee | null; small?: boolean}) {
 if (!emp) return null;
@@ -270,8 +270,8 @@ return <div className="form-page op-week">
 {days.map(d => <th key={d} colSpan={subCols.length} style={peach}>{weekday(d)} ({mdShort(d)})</th>)}</tr>
 <tr><th colSpan={2} style={peach}>미세먼지<br />초미세먼지</th>
 {days.map(d => <td key={d} colSpan={subCols.length} className="dust-cell">
-<span>10:00: {day(d).pm10_10 || ""}</span><span>16:00: {day(d).pm10_16 || ""}</span>
-<span>10:00: {day(d).pm25_10 || ""}</span><span>16:00: {day(d).pm25_16 || ""}</span>
+<span>10:00: {formatDust(day(d).pm10_10)}</span><span>16:00: {formatDust(day(d).pm10_16)}</span>
+<span>10:00: {formatDust(day(d).pm25_10)}</span><span>16:00: {formatDust(day(d).pm25_16)}</span>
 </td>)}</tr>
 <tr className="op-tall"><th colSpan={2} style={peach}>행사 및<br />특이사항</th>
 {days.map(d => <td key={d} colSpan={subCols.length} className="l top">{day(d).events || ""}</td>)}</tr>
@@ -330,8 +330,8 @@ return <div className="form-page op-day">
 <tr><th style={peach}>일시</th><td colSpan={5}>{fmtDate(date)} ({weekday(date)}요일)</td></tr>
 <tr><th style={peach}>미세먼지<br />초미세먼지</th>
 <td colSpan={5} className="dust-cell day">
-<span>미세먼지 10:00: {day.pm10_10 || ""}</span><span>16:00: {day.pm10_16 || ""}</span>
-<span>초미세먼지 10:00: {day.pm25_10 || ""}</span><span>16:00: {day.pm25_16 || ""}</span>
+<span>미세먼지 10:00: {formatDust(day.pm10_10)}</span><span>16:00: {formatDust(day.pm10_16)}</span>
+<span>초미세먼지 10:00: {formatDust(day.pm25_10)}</span><span>16:00: {formatDust(day.pm25_16)}</span>
 </td></tr>
 <tr className="op-tall"><th style={peach}>행사 및 특이사항</th>
 <td colSpan={5} className="l top">{day.events || ""}</td></tr>

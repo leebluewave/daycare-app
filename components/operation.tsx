@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { OPERATION_STATUS_LABEL, OperationStatus, addDays, dustGrade, effectiveClass, mondayOf, operationManager, todayStr, weekday } from "@/lib/logic";
+import { OPERATION_STATUS_LABEL, OperationStatus, addDays, dustGrade, formatDust, effectiveClass, mondayOf, operationManager, todayStr, weekday } from "@/lib/logic";
 import { OperationLog, OperationLogDay, Stamp } from "./print";
 
 export default function Operation({ settings, employees, duty, setPrint, me, canProxy, initialWeek, canEdit = false, canPrint = false }: any) {
@@ -68,7 +68,7 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
         next.days[date] = next.days[date] || {};
         for (const [k, v] of Object.entries<any>(dust))
           if (!next.days[date][k] && !next.days[date][k + "_manual"])
-            next.days[date][k] = `${v.value} ${v.grade}`;
+            next.days[date][k] = `${v.grade}${v.value}`;
       }
       next.dustSource = `한국환경공단 에어코리아 (${json.station})`;
       return next;
@@ -83,10 +83,10 @@ export default function Operation({ settings, employees, duty, setPrint, me, can
     n.days[d][k] = v; if (k.startsWith("pm")) n.days[d][k + "_manual"] = true; return n;
   });
   const dustInput = (d: string, k: string, kind: "pm10" | "pm25") => (
-    <input value={data.days?.[d]?.[k] || ""} placeholder="수치"
+    <input value={formatDust(data.days?.[d]?.[k])} placeholder="수치"
       onChange={e => {
         const v = e.target.value; const num = Number(v.replace(/[^0-9.]/g, ""));
-        setDay(d, k, v && !Number.isNaN(num) && /^\d+$/.test(v.trim()) ? `${num} ${dustGrade(kind, num)}` : v);
+        setDay(d, k, v && !Number.isNaN(num) && /^\d+$/.test(v.trim()) ? `${dustGrade(kind, num)}${num}` : v);
       }} />
   );
   async function saveData() {
