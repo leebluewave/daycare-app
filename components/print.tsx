@@ -215,7 +215,7 @@ return <div className="form-page worklog-page">
 <tbody>
 {rows.map((r: LeaveRequest) => <tr key={r.id}>
 <td>{TYPE_LABEL[r.type]}</td>
-<td>{r.start_date}{r.end_date!== r.start_date? ` ~ ${r.end_date}`: ""}
+<td>{r.start_date}{r.end_date!== r.start_date? <><br />~ {r.end_date}</>: ""}
 {r.start_time? <><br />({r.start_time} ~ {r.end_time})</>: ""}</td>
 <td>{r.days}</td>
 <td>{r.type === "trip"? `${r.trip?.destination || ""} ${r.reason}`.trim(): r.reason}</td>
