@@ -218,7 +218,7 @@ return <div className="form-page worklog-page">
 <td>{r.start_date}{r.end_date!== r.start_date? ` ~ ${r.end_date}`: ""}
 {r.start_time? <><br />({r.start_time} ~ {r.end_time})</>: ""}</td>
 <td>{r.days}</td>
-<td className="l">{r.type === "trip"? `${r.trip?.destination || ""} ${r.reason}`.trim(): r.reason}</td>
+<td>{r.type === "trip"? `${r.trip?.destination || ""} ${r.reason}`.trim(): r.reason}</td>
 <td><Stamp emp={empOf(r.employee_id)} small /></td><td>{approval?.status === "approved"? <Stamp emp={approval?.approver || approver} small />: ""}</td></tr>)}
 {Array.from({ length: pad}, (_, i) => <tr key={`pad${i}`}><td></td><td></td><td></td><td></td><td></td><td></td></tr>)}
 </tbody></table>
