@@ -440,8 +440,11 @@ export default function Home() {
   }
 
   function printExpenseSheets() {
-    const picked = shownRequests.filter(r => r.type === "trip" && printSelected[r.id]);
-    if (!picked.length) { setMsg("명세서로 뽑을 출장을 먼저 골라주세요"); return; }
+    // 월을 골랐으면 그달 출장 전부, 아니면 체크한 것만 사람별로 묶는다
+    const picked = reqMonth
+      ? visibleRequests.filter(r => r.type === "trip" && r.start_date.slice(0, 7) === reqMonth)
+      : shownRequests.filter(r => r.type === "trip" && printSelected[r.id]);
+    if (!picked.length) { setMsg(reqMonth ? "그달 출장 신청이 없어요" : "명세서로 뽑을 출장을 먼저 골라주세요"); return; }
     const byEmp = new Map<string, LeaveRequest[]>();
     picked.forEach(r => byEmp.set(r.employee_id, [...(byEmp.get(r.employee_id) || []), r]));
     setPrintNode(<div className="batch-print">{[...byEmp.entries()].map(([id, reqs]) =>
@@ -654,7 +657,7 @@ export default function Home() {
             .map(r=><Fragment key={r.id}>{requestFormNode(r)}</Fragment>)}</div>); }}>
           전체 선택해서 한 번에 인쇄</button>
         <button onClick={()=>setPrintSelected({})}>선택 해제</button>
-        <button onClick={printExpenseSheets}>선택한 출장 여비명세서 인쇄</button>
+        <button onClick={printExpenseSheets}>{reqMonth ? `${Number(reqMonth.slice(5,7))}월 여비명세서 선생님별로 인쇄` : "선택한 출장 여비명세서 인쇄"}</button>
       </div>
       {shownRequests.map(r=><div className="card" key={r.id}>
         <label style={{display:"inline-flex",gap:6,alignItems:"center",marginRight:8}}>
