@@ -346,7 +346,7 @@ export default function Home() {
       }
     }
     const trip = form.type === "trip"
-      ? { ...form.trip, calc: calcTrip(emp.position, form.trip, settings!.expense_rates) } : {};
+      ? { ...form.trip, calc: calcTrip(emp.position, {...form.trip, startDate: form.start_date, endDate}, settings!.expense_rates) } : {};
     const payload: any = { employee_id: emp.id, type: form.type, start_date: form.start_date,
       end_date: endDate,
       start_time: form.type === "hourly" ? form.start_time : "",
@@ -385,7 +385,7 @@ export default function Home() {
         const extraEmp = empOf(extraId);
         if (!extraEmp) continue;
         const extraPayload = { ...payload, employee_id: extraEmp.id,
-          trip: { ...form.trip, calc: calcTrip(extraEmp.position, form.trip, settings!.expense_rates) } };
+          trip: { ...form.trip, calc: calcTrip(extraEmp.position, {...form.trip, startDate: form.start_date, endDate}, settings!.expense_rates) } };
         const { data: extraSaved, error: extraError } = await supabase
           .from("leave_requests").insert(extraPayload).select("id").single();
         if (extraError || !extraSaved) {
@@ -865,7 +865,7 @@ export default function Home() {
 function TripFields({ form, setForm, settings, position, setMsg }: any) {
   const t = form.trip;
   const set = (k:string,v:any)=>setForm({...form,trip:{...t,[k]:v}});
-  const calc = calcTrip(position, t, settings.expense_rates);
+  const calc = calcTrip(position, {...t, startDate: form.start_date, endDate: form.end_date}, settings.expense_rates);
   async function distance() {
     const { data:{session} } = await supabase.auth.getSession();
     const res = await fetch("/api/distance", { method:"POST",

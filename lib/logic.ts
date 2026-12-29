@@ -143,8 +143,13 @@ export function calcTrip(position: string, t: Record<string,any>, rates: Record<
   const r = (k:string,d:number)=> Number(rates?.[k] ?? d);
   let transport=0, daily=0, meal=0, lodging=0;
   const km = Number(t.distanceKm||0);
+  // 출장 일수: 1박2일이면 일비는 이틀치, 숙박비는 하룻밤치
+  const tripDays = (() => {
+    const a = Date.parse(t.startDate||""), b = Date.parse(t.endDate||"");
+    return isNaN(a)||isNaN(b) ? 1 : Math.max(1, Math.round((b-a)/86400000)+1);
+  })();
   if (t.scope === "local") {
-    daily = t.hoursOver4 ? r("localOver4",15000) : r("localUnder4",10000);
+    daily = (t.hoursOver4 ? r("localOver4",15000) : r("localUnder4",10000)) * tripDays;
   } else {
     if (t.transportMode === "car") {
       transport = km<=50?r("car50",20000):km<90?r("car90",30000):km<130?r("car130",40000):r("carOver130",50000);
@@ -152,10 +157,10 @@ export function calcTrip(position: string, t: Record<string,any>, rates: Record<
     } else transport = Number(t.actualFare||0);
     if (!t.certificate) {
       const isDir = position === "원장", isTeacher = position === "보육교사";
-      daily = isDir?r("dailyDirector",20000):isTeacher?r("dailyTeacher",15000):r("dailyOther",15000);
+      daily = (isDir?r("dailyDirector",20000):isTeacher?r("dailyTeacher",15000):r("dailyOther",15000)) * tripDays;
       const per = isDir?r("mealDirector",8000):isTeacher?r("mealTeacher",7000):r("mealOther",7000);
       meal = per * Number(t.mealCount||0);
-      lodging = t.lodging ? r("lodging",40000) : 0;
+      lodging = t.lodging ? r("lodging",40000) * Math.max(1, tripDays-1) : 0;
     }
   }
   return { transport, daily, meal, lodging, total: transport+daily+meal+lodging };
