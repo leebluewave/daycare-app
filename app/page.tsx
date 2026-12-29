@@ -289,7 +289,7 @@ export default function Home() {
   }
   function openForm(type: string, d = date, empId = target.id) {
     setPendingFiles([]);
-    setForm({ id: null, employee_id: empId, status: "pending", type, start_date: d, end_date: d, start_time: type==="hourly"?"09:00":"",
+    setForm({ id: null, employee_id: empId, employee_ids: [empId], status: "pending", type, start_date: d, end_date: d, start_time: type==="hourly"?"09:00":"",
       end_time: type==="hourly"?"10:00":"", reason:"", handover:"",
       trip:{ destination:"", address:"", distanceKm:"", scope:"outside", hoursOver4:true,
         transportMode:"car", actualFare:"", mealCount:0, lodging:false, certificate:false,
@@ -297,7 +297,7 @@ export default function Home() {
   }
   function editForm(r: LeaveRequest) {
     setPendingFiles([]);
-    setForm({ id: r.id, employee_id: r.employee_id, status: r.status, type: r.type,
+    setForm({ id: r.id, employee_id: r.employee_id, employee_ids: [r.employee_id], status: r.status, type: r.type,
       start_date: r.start_date,
       end_date: SINGLE_DAY_TYPES.has(r.type) ? r.start_date : r.end_date,
       start_time: r.type === "hourly" ? (r.start_time || "09:00") : "",
@@ -321,7 +321,10 @@ export default function Home() {
     if (form.type === "hourly" && (!form.start_time || !form.end_time || form.end_time <= form.start_time)) {
       setMsg("시간연차 종료 시간은 시작 시간보다 늦어야 해요"); return;
     }
-    const emp = empOf(form.employee_id) || me!;
+    const tripEmpIds: string[] = (!form.id && form.type === "trip" && canProxy)
+      ? (form.employee_ids || [form.employee_id]) : [form.employee_id];
+    if (!tripEmpIds.length) { setMsg("출장자를 한 명 이상 골라주세요"); return; }
+    const emp = empOf(tripEmpIds[0]) || me!;
     // 연달아 쉬는 종일 휴가는 기간 신청 한 건(=신청서 한 장)으로 저장한다.
     // 반차·시간연차는 하루만 저장해 출근부에 여러 날 번지지 않게 한다.
     const endDate = SINGLE_DAY_TYPES.has(form.type) ? form.start_date : form.end_date;
@@ -376,9 +379,30 @@ export default function Home() {
         if (uploaded) evidenceMsg += ` 증빙서류 ${uploaded}개를 첨부했어요.`;
         if (errors.length) evidenceMsg += ` 첨부 실패: ${errors.join(" / ")} 신청을 수정해서 다시 올려주세요.`;
       }
+      // 출장자를 여럿 골랐으면 나머지 사람 신청서도 같은 내용으로 한 장씩 만든다.
+      const extraNames: string[] = [];
+      for (const extraId of tripEmpIds.slice(1)) {
+        const extraEmp = empOf(extraId);
+        if (!extraEmp) continue;
+        const extraPayload = { ...payload, employee_id: extraEmp.id,
+          trip: { ...form.trip, calc: calcTrip(extraEmp.position, form.trip, settings!.expense_rates) } };
+        const { data: extraSaved, error: extraError } = await supabase
+          .from("leave_requests").insert(extraPayload).select("id").single();
+        if (extraError || !extraSaved) {
+          evidenceMsg += ` ${extraEmp.name}님 신청은 저장하지 못했어요${extraError ? `: ${extraError.message}` : ""}.`;
+          continue;
+        }
+        extraNames.push(extraEmp.name);
+        if (pendingFiles.length) {
+          const { uploaded, errors } = await uploadEvidence(extraSaved.id, extraEmp.id, me!.id, pendingFiles);
+          if (uploaded) evidenceMsg += ` ${extraEmp.name}님 증빙서류 ${uploaded}개를 첨부했어요.`;
+          if (errors.length) evidenceMsg += ` 첨부 실패: ${errors.join(" / ")}`;
+        }
+      }
       setPendingFiles([]);
       setForm(null);
       setMsg((form.id ? "수정했어요"
+        : extraNames.length ? `${[emp.name, ...extraNames].join("·")}님 출장 신청 ${extraNames.length + 1}건을 등록했어요`
         : emp.id !== me!.id ? `${emp.name}님 신청을 대신 등록했어요`
         : "신청했어요. 최종 결재자 승인을 기다려주세요") + evidenceMsg);
       load();
@@ -731,10 +755,29 @@ export default function Home() {
 
     {form && <div className="modal"><div>
       <h3>{form.type==="trip" ? "출장신청서" : "휴가신청서"} {form.id ? "수정" : "작성"}</h3>
-      {canProxy && <><label>대상 직원</label>
-      <select value={form.employee_id} onChange={e=>setForm({...form,employee_id:e.target.value})}>
-        {employees.map(e=><option key={e.id} value={e.id}>{e.name} {e.position}{e.id===me.id?" (나)":""}</option>)}
-      </select></>}
+      {canProxy && (form.type==="trip" && !form.id
+        ? <><label>출장자 (여럿 선택 가능)</label>
+          <div className="row" style={{flexWrap:"wrap",gap:8}}>
+            {employees.map(e=>{
+              const ids: string[] = form.employee_ids || [form.employee_id];
+              const checked = ids.includes(e.id);
+              return <label key={e.id} style={{display:"flex",gap:5,alignItems:"center",
+                border:"1px solid #ddd",borderRadius:999,padding:"5px 10px",
+                background:checked?"#f6e3b4":"transparent"}}>
+                <input type="checkbox" style={{width:"auto"}} checked={checked}
+                  onChange={ev=>{
+                    const next = ev.target.checked ? [...ids,e.id] : ids.filter(id=>id!==e.id);
+                    setForm({...form,employee_ids:next,employee_id:next[0]||form.employee_id});
+                  }} />
+                {e.name} {e.position}{e.id===me.id?" (나)":""}
+              </label>;
+            })}
+          </div>
+          <p className="muted">고른 사람마다 출장신청서가 한 장씩 만들어져요.</p></>
+        : <><label>대상 직원</label>
+          <select value={form.employee_id} onChange={e=>setForm({...form,employee_id:e.target.value,employee_ids:[e.target.value]})}>
+            {employees.map(e=><option key={e.id} value={e.id}>{e.name} {e.position}{e.id===me.id?" (나)":""}</option>)}
+          </select></>)}
       <label>종류</label><select value={form.type} onChange={e=>{
         const type = e.target.value;
         setForm({ ...form, type,
