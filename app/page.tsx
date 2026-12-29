@@ -53,6 +53,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [printNode, setPrintNode] = useState<any>(null);
+  const [printSelected, setPrintSelected] = useState<Record<string, boolean>>({});
   const [form, setForm] = useState<any>(null);
   const [operationPending, setOperationPending] = useState<any[]>([]);
   const [operationApproved, setOperationApproved] = useState<any[]>([]);
@@ -423,6 +424,15 @@ export default function Home() {
           priv={privAll.find((p:any)=>p.employee_id===r.employee_id) || (r.employee_id===me!.id ? priv : {})} />;
   }
   function printRequest(r: LeaveRequest) { setPrintNode(requestFormNode(r)); }
+  // 신청서 여러 장 골라서 한 번에 인쇄 (신청 목록 체크박스)
+  function printSelectedRequests() {
+    const picked = visibleRequests.filter(r => printSelected[r.id])
+      .sort((a, b) => a.start_date.localeCompare(b.start_date)
+        || String(a.created_at).localeCompare(String(b.created_at)));
+    if (!picked.length) { setMsg("인쇄할 신청서를 먼저 골라주세요"); return; }
+    setPrintNode(<div className="batch-print">{picked.map(r =>
+      <Fragment key={r.id}>{requestFormNode(r)}</Fragment>)}</div>);
+  }
 
   // 기간 정해서 승인완료 서류 한 번에 뽑기 (승인관리에서 호출).
   // 신청서(선생님 순서) → 초과근무(선생님 순서) → 운영일지(주 순서) →
@@ -613,7 +623,16 @@ export default function Home() {
       <div className="row">
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
       </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
+      <div className="row" style={{alignItems:"center"}}>
+        <button className="primary" disabled={!visibleRequests.some(r=>printSelected[r.id])}
+          onClick={printSelectedRequests}>
+          선택한 신청서 {visibleRequests.filter(r=>printSelected[r.id]).length}건 한 번에 인쇄·PDF</button>
+        <span className="muted">아래 신청서마다 체크해서 골라주세요</span>
+      </div>
       {visibleRequests.map(r=><div className="card" key={r.id}>
+        <label style={{display:"inline-flex",gap:6,alignItems:"center",marginRight:8}}>
+          <input type="checkbox" style={{width:"auto"}} checked={!!printSelected[r.id]}
+            onChange={e=>setPrintSelected({...printSelected,[r.id]:e.target.checked})} />인쇄 선택</label>
         <b>{empOf(r.employee_id)?.name}</b> <span className="muted">{empOf(r.employee_id)?.position}</span> {TYPE_LABEL[r.type]} · {r.start_date}{r.end_date !== r.start_date ? `~${r.end_date}` : ""} ({r.days}일)
         · {r.status==="pending"?"승인 대기":r.status==="approved"?"승인":r.status==="rejected"?"반려":"취소"}
         <div className="muted">{r.reason}{r.type==="trip"&&r.trip?.calc?` · 여비 합계 ${won(r.trip.calc.total)}`:""}</div>
