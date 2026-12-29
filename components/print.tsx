@@ -81,7 +81,7 @@ return <div className="form-page trip-page">
 <tr className="trip-r-band"><td colSpan={9} className="l" style={grayBand}><b>【출장신청】</b>　다음과 같이 출장을 명함.</td></tr>
 <tr className="trip-r-head"><th>직　급</th><th>성　명</th><th colSpan={2}>출장지</th><th colSpan={4}>출장목적</th><th>서　명</th></tr>
 <tr className="trip-r-data"><td>{emp?.position}</td><td>{emp?.name}</td><td colSpan={2}>{t.destination}</td>
-<td colSpan={4}>{req.reason}</td><td><Stamp emp={emp} small /></td></tr>
+<td colSpan={4}>{req.reason}</td><td>{emp?.position === "원장" ? "" : <Stamp emp={emp} small />}</td></tr>
 <tr className="trip-r-band"><th colSpan={9} style={grayBand}>여비정산신청내역 및 출장복명내용</th></tr>
 <tr className="trip-r-when"><th rowSpan={2} className="trip-vlabel">출<br/>장<br/>복<br/>명<br/>서</th><th colSpan={2}>일시 및 장소</th>
 <td colSpan={6} className="l top trip-content">
@@ -103,7 +103,7 @@ return <div className="form-page trip-page">
 <tr className="trip-r-foot"><td colSpan={9} className="form-foot trip-foot">
 <p className="l">「공무원여비규정」제16조 제1항 및 <u>제2항</u>의 규정에 의하여 관계서류를 첨부하여 위와 같이<br />여비의 정산을 신청합니다.</p>
 <p className="trip-foot-date">{fmtDate((()=>{const d=new Date(req.start_date+"T00:00:00");d.setDate(d.getDate()-1);while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()-1);return d.toISOString().slice(0,10);})())}</p>
-<p className="sign-line">신청인 성명　{emp?.name} {emp? <Stamp emp={emp} small />: "(인)"}</p>
+<p className="sign-line">신청인 성명　{emp?.name} {emp && emp.position !== "원장"? <Stamp emp={emp} small />: ""}</p>
 </td></tr>
 </tbody></table>
 </div>;
