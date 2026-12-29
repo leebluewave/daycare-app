@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { DocumentApproval, Employee, LeaveRequest, POSITIONS, RequestAttachment, Settings, TYPE_LABEL, addDays, calcTrip,
   adminManager, documentLocked, findDocumentApproval, findLeaveDateConflict, operationManager, remainingLeave, requestDays, SINGLE_DAY_TYPES,
   requestDocumentLocked, sortEmployees, todayStr, weekday, won } from "@/lib/logic";
-import { LeaveForm, MonthlySheet, OperationLog, TripForm, WorkLog } from "@/components/print";
+import { LeaveForm, MonthlySheet, OperationLog, TripExpenseSheet, TripForm, WorkLog } from "@/components/print";
 import Admin from "@/components/admin";
 import Operation from "@/components/operation";
 import Schedule from "@/components/schedule";
@@ -439,6 +439,14 @@ export default function Home() {
       <Fragment key={r.id}>{requestFormNode(r)}</Fragment>)}</div>);
   }
 
+  function printExpenseSheets() {
+    const picked = shownRequests.filter(r => r.type === "trip" && printSelected[r.id]);
+    if (!picked.length) { setMsg("명세서로 뽑을 출장을 먼저 골라주세요"); return; }
+    const byEmp = new Map<string, LeaveRequest[]>();
+    picked.forEach(r => byEmp.set(r.employee_id, [...(byEmp.get(r.employee_id) || []), r]));
+    setPrintNode(<div className="batch-print">{[...byEmp.entries()].map(([id, reqs]) =>
+      <Fragment key={id}><TripExpenseSheet emp={empOf(id)} reqs={reqs} /></Fragment>)}</div>);
+  }
   // 기간 정해서 승인완료 서류 한 번에 뽑기 (승인관리에서 호출).
   // 신청서(선생님 순서) → 초과근무(선생님 순서) → 운영일지(주 순서) →
   // 출근부·근무상황부(월 순서)로 한 인쇄 작업에 이어 붙인다.
@@ -646,6 +654,7 @@ export default function Home() {
             .map(r=><Fragment key={r.id}>{requestFormNode(r)}</Fragment>)}</div>); }}>
           전체 선택해서 한 번에 인쇄</button>
         <button onClick={()=>setPrintSelected({})}>선택 해제</button>
+        <button onClick={printExpenseSheets}>선택한 출장 여비명세서 인쇄</button>
       </div>
       {shownRequests.map(r=><div className="card" key={r.id}>
         <label style={{display:"inline-flex",gap:6,alignItems:"center",marginRight:8}}>

@@ -359,3 +359,49 @@ return <div className="form-page op-day">
 <p className="op-source">미세먼지·초미세먼지 출처: {data.dustSource || "한국환경공단 에어코리아"}</p>
 </div>;
 }
+
+// 출장여비명세서 (여비 집합금): 한 사람 출장들을 한 장에 모아 소계·합계
+export function TripExpenseSheet({ emp, reqs }: any) {
+  const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+  const sorted = [...reqs].sort((a: any, b: any) => a.start_date.localeCompare(b.start_date));
+  const sum = (k: string) => sorted.reduce((s: number, r: any) => s + Number(r.trip?.calc?.[k] || 0), 0);
+  const totalDays = sorted.reduce((s: number, r: any) => {
+    const a = Date.parse(r.start_date), b = Date.parse(r.end_date);
+    return s + Math.max(1, Math.round((b - a) / 86400000) + 1);
+  }, 0);
+  const empty = Math.max(0, 10 - sorted.length);
+  const num = (n: number) => n ? n.toLocaleString() : "-";
+  return <div className="form-page">
+    <h1 className="form-title" style={{ letterSpacing: 14, textAlign: "center" }}>출 장 여 비 명 세 서</h1>
+    <table className="sheet form-table"><colgroup>
+      <col style={{ width: "9%" }} /><col style={{ width: "34%" }} /><col style={{ width: "10%" }} />
+      <col style={{ width: "8%" }} /><col style={{ width: "9%" }} /><col style={{ width: "7%" }} />
+      <col style={{ width: "9%" }} /><col style={{ width: "10%" }} /><col style={{ width: "6%" }} />
+      <col style={{ width: "8%" }} /></colgroup><tbody>
+      <tr><th rowSpan={2}>월일</th><th rowSpan={2}>출장명<br />(장소)</th><th rowSpan={2}>일비</th>
+        <th rowSpan={2}>식비</th><th rowSpan={2}>숙박비</th><th colSpan={3}>거리와 요금</th>
+        <th rowSpan={2}>일수</th><th rowSpan={2}>비고</th></tr>
+      <tr><th>종별</th><th>거리(km)</th><th>요금</th></tr>
+      {sorted.map((r: any) => { const t = r.trip || {}; const c = t.calc || {};
+        const days = Math.max(1, Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 86400000) + 1);
+        return <tr key={r.id}>
+          <td>{md(r.start_date)}{r.end_date !== r.start_date ? `~${md(r.end_date)}` : ""}</td>
+          <td>{r.reason}{t.destination ? <><br />({t.destination})</> : ""}</td>
+          <td>{num(c.daily || 0)}</td><td>{num(c.meal || 0)}</td><td>{num(c.lodging || 0)}</td>
+          <td>{t.transportMode === "car" ? "자가" : "대중교통"}</td>
+          <td>{t.distanceKm ? `${t.distanceKm}km` : "-"}</td>
+          <td>{num(c.transport || 0)}</td><td>{days}</td>
+          <td>{t.scope === "local" ? "관내" : "관외"}</td></tr>; })}
+      {Array.from({ length: empty }).map((_, i) =>
+        <tr key={`e${i}`} style={{ height: 34 }}>{Array.from({ length: 10 }).map((__, j) =>
+          <td key={j}></td>)}</tr>)}
+      <tr><td colSpan={2}>소 계</td><td>{num(sum("daily"))}</td><td>{num(sum("meal"))}</td>
+        <td>{num(sum("lodging"))}</td><td colSpan={2}></td><td>{num(sum("transport"))}</td>
+        <td>{totalDays}</td><td></td></tr>
+      <tr><td colSpan={2}>합 계</td><td colSpan={8} style={{ textAlign: "right", paddingRight: 12 }}>
+        <b>{sum("total").toLocaleString()}</b></td></tr>
+      <tr><td colSpan={7}>청구금액이외에는포기함.</td>
+        <td colSpan={3}>{emp?.name} (인)</td></tr>
+    </tbody></table>
+  </div>;
+}
