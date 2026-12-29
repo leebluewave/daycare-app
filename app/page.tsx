@@ -55,6 +55,7 @@ export default function Home() {
   const [printNode, setPrintNode] = useState<any>(null);
   const [printSelected, setPrintSelected] = useState<Record<string, boolean>>({});
   const [reqFilter, setReqFilter] = useState<"all"|"leave"|"trip">("all");
+  const [reqMonth, setReqMonth] = useState("");
   const [form, setForm] = useState<any>(null);
   const [operationPending, setOperationPending] = useState<any[]>([]);
   const [operationApproved, setOperationApproved] = useState<any[]>([]);
@@ -219,8 +220,9 @@ export default function Home() {
   // 권한 없는 직원에게 다른 사람 신청 카드(인쇄 버튼 포함)를 보여주지 않는다.
   const canSeeAllRequests = !!(perm.approve || perm.approvals || perm.attendance || perm.worklog || perm.staff || canProxy || isFinalApprover);
   const visibleRequests = canSeeAllRequests ? requests : requests.filter(r => r.employee_id === me.id);
-  const shownRequests = reqFilter === "all" ? visibleRequests
-    : visibleRequests.filter(r => reqFilter === "trip" ? r.type === "trip" : r.type !== "trip");
+  const shownRequests = visibleRequests.filter(r =>
+    (reqFilter === "all" || (reqFilter === "trip" ? r.type === "trip" : r.type !== "trip"))
+    && (!reqMonth || r.start_date.slice(0, 7) === reqMonth));
   const canSeeLedger = canSeeAllLedger || !!perm.ledger;
   const documentPending = documentApprovals.filter(d => d.status === "pending");
   // 초과근무 흐름: 작성 → 검토(Lee 도장) → 확인(원장 도장). 검토 끝난 것만 확인 대기다.
@@ -626,9 +628,13 @@ export default function Home() {
       <div className="row">
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
       </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
-      <div className="row">
+      <div className="row" style={{alignItems:"center"}}>
         {([["all","전체"],["leave","휴가만"],["trip","출장만"]] as const).map(([k,label]) =>
           <button key={k} className={reqFilter===k?"primary":""} onClick={()=>setReqFilter(k)}>{label}</button>)}
+        <input type="month" style={{width:170}} value={reqMonth}
+          onChange={e=>setReqMonth(e.target.value)} />
+        {reqMonth && <button onClick={()=>setReqMonth("")}>전체 기간</button>}
+        <span className="muted">{shownRequests.length}건</span>
       </div>
       <div className="row" style={{alignItems:"center"}}>
         <button className="primary" disabled={!shownRequests.some(r=>printSelected[r.id])}
