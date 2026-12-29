@@ -85,8 +85,9 @@ return <div className="form-page trip-page">
 <tr className="trip-r-band"><th colSpan={9} style={grayBand}>여비정산신청내역 및 출장복명내용</th></tr>
 <tr className="trip-r-when"><th rowSpan={2} className="trip-vlabel">출<br/>장<br/>복<br/>명<br/>서</th><th colSpan={2}>일시 및 장소</th>
 <td colSpan={6} className="l top trip-content">
-{fmtDate(req.start_date)}({weekday(req.start_date)}){req.end_date!== req.start_date? ` ~ ${fmtDate(req.end_date)}(${weekday(req.end_date)})`: ""}
-{req.start_time? ` ${req.start_time}~`: ""}<br />{t.address || t.destination || ""}</td></tr>
+{fmtDate(req.start_date)}({weekday(req.start_date)}){t.startTime? ` ${t.startTime}`: ""}
+{req.end_date!== req.start_date? ` ~ ${fmtDate(req.end_date)}(${weekday(req.end_date)})${t.endTime? ` ${t.endTime}`: ""}`: (t.endTime? ` ~ ${t.endTime}`: "")}
+<br />{t.address || t.destination || ""}</td></tr>
 <tr className="trip-r-report"><th colSpan={2}>수행사항</th><td colSpan={6} className="l top trip-content">{t.report || req.handover || ""}</td></tr>
 <tr className="trip-r-fare-head"><th rowSpan={6} className="trip-vlabel"><u>운　임</u></th><th colSpan={2}><u>일　자</u></th><th><u>교통편</u></th><th><u>출발지</u></th>
 <th><u>도착지</u></th><th><u>등　급</u></th><th colSpan={2}><u>금　액</u></th></tr>

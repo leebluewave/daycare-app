@@ -908,6 +908,10 @@ function TripFields({ form, setForm, settings, position, setMsg }: any) {
         <option value="car">자가용 (자가)</option><option value="public">대중교통</option></select></div>
       {t.transportMode==="public" && <div><label>실제 운임</label><input type="number" value={t.actualFare}
         onChange={e=>set("actualFare",e.target.value)} /></div>}
+      <div><label>출장 시작 시간</label><input type="time" value={t.startTime||""}
+        onChange={e=>set("startTime",e.target.value)} /></div>
+      <div><label>출장 종료 시간</label><input type="time" value={t.endTime||""}
+        onChange={e=>set("endTime",e.target.value)} /></div>
       <div><label>식사 시간 겹침 횟수 (7·12·19시)</label><input type="number" min={0} max={3} value={t.mealCount}
         onChange={e=>set("mealCount",Number(e.target.value))} /></div>
     </div>
