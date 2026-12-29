@@ -393,7 +393,7 @@ export function TripExpenseSheet({ emp, reqs }: any) {
           <td>{num(c.transport || 0)}</td><td>{days}</td>
           <td>{t.scope === "local" ? "관내" : "관외"}</td></tr>; })}
       {Array.from({ length: empty }).map((_, i) =>
-        <tr key={`e${i}`} style={{ height: 34 }}>{Array.from({ length: 10 }).map((__, j) =>
+        <tr key={`e${i}`} style={{ height: 30 }}>{Array.from({ length: 10 }).map((__, j) =>
           <td key={j}></td>)}</tr>)}
       <tr style={{ background: "#e2efda" }}><td colSpan={2}>소 계</td><td>{num(sum("daily"))}</td><td>{num(sum("meal"))}</td>
         <td>{num(sum("lodging"))}</td><td colSpan={2}></td><td>{num(sum("transport"))}</td>
