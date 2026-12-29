@@ -60,7 +60,7 @@ export function ledgerRows(employees: Employee[], periods: LeavePeriod[], reques
         : eachDate(r.start_date, r.end_date)
             .filter(d=>new Date(d+"T00:00:00").getDay() !== 0);
       const approved = requests.filter(r=>r.employee_id===emp.id && r.status==="approved"
-        && (DEDUCT.has(r.type) || r.type==="family_event")
+        && (DEDUCT.has(r.type) || r.type==="family_event" || r.type==="unpaid")
         && reqDates(r).some(inPeriod));
       const appUsed = approved.filter(r=>DEDUCT.has(r.type)).reduce((s,r)=>
         s + (r.type === "annual"
