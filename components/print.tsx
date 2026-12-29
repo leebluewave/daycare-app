@@ -92,7 +92,7 @@ return <div className="form-page trip-page">
 <th><u>도착지</u></th><th><u>등　급</u></th><th colSpan={2}><u>금　액</u></th></tr>
 {amounts.map(([label, amt], i) =>
 <tr key={label} className="trip-r-fare">
-<td colSpan={2}>{i === 0? `${Number(req.start_date.slice(5, 7))}월${Number(req.start_date.slice(8))}일`: ""}</td>
+<td colSpan={2}>{i === 0? <>{Number(req.start_date.slice(5, 7))}월{Number(req.start_date.slice(8))}일{req.end_date !== req.start_date ? <><br />~{Number(req.end_date.slice(5, 7))}월{Number(req.end_date.slice(8))}일</> : ""}</> : ""}</td>
 <td>{i === 0? (t.transportMode === "car"? "자가": "대중교통"): ""}</td>
 <td>{i === 0? settings.center_name: ""}</td>
 <td>{i === 0? (t.destination || ""): ""}</td>
