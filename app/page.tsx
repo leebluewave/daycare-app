@@ -54,6 +54,7 @@ export default function Home() {
   const [loadError, setLoadError] = useState("");
   const [printNode, setPrintNode] = useState<any>(null);
   const [printSelected, setPrintSelected] = useState<Record<string, boolean>>({});
+  const [reqFilter, setReqFilter] = useState<"all"|"leave"|"trip">("all");
   const [form, setForm] = useState<any>(null);
   const [operationPending, setOperationPending] = useState<any[]>([]);
   const [operationApproved, setOperationApproved] = useState<any[]>([]);
@@ -218,6 +219,8 @@ export default function Home() {
   // 권한 없는 직원에게 다른 사람 신청 카드(인쇄 버튼 포함)를 보여주지 않는다.
   const canSeeAllRequests = !!(perm.approve || perm.approvals || perm.attendance || perm.worklog || perm.staff || canProxy || isFinalApprover);
   const visibleRequests = canSeeAllRequests ? requests : requests.filter(r => r.employee_id === me.id);
+  const shownRequests = reqFilter === "all" ? visibleRequests
+    : visibleRequests.filter(r => reqFilter === "trip" ? r.type === "trip" : r.type !== "trip");
   const canSeeLedger = canSeeAllLedger || !!perm.ledger;
   const documentPending = documentApprovals.filter(d => d.status === "pending");
   // 초과근무 흐름: 작성 → 검토(Lee 도장) → 확인(원장 도장). 검토 끝난 것만 확인 대기다.
@@ -426,7 +429,7 @@ export default function Home() {
   function printRequest(r: LeaveRequest) { setPrintNode(requestFormNode(r)); }
   // 신청서 여러 장 골라서 한 번에 인쇄 (신청 목록 체크박스)
   function printSelectedRequests() {
-    const picked = visibleRequests.filter(r => printSelected[r.id])
+    const picked = shownRequests.filter(r => printSelected[r.id])
       .sort((a, b) => a.start_date.localeCompare(b.start_date)
         || String(a.created_at).localeCompare(String(b.created_at)));
     if (!picked.length) { setMsg("인쇄할 신청서를 먼저 골라주세요"); return; }
@@ -623,13 +626,17 @@ export default function Home() {
       <div className="row">
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
       </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
+      <div className="row">
+        {([["all","전체"],["leave","휴가만"],["trip","출장만"]] as const).map(([k,label]) =>
+          <button key={k} className={reqFilter===k?"primary":""} onClick={()=>setReqFilter(k)}>{label}</button>)}
+      </div>
       <div className="row" style={{alignItems:"center"}}>
-        <button className="primary" disabled={!visibleRequests.some(r=>printSelected[r.id])}
+        <button className="primary" disabled={!shownRequests.some(r=>printSelected[r.id])}
           onClick={printSelectedRequests}>
-          선택한 신청서 {visibleRequests.filter(r=>printSelected[r.id]).length}건 한 번에 인쇄·PDF</button>
+          선택한 신청서 {shownRequests.filter(r=>printSelected[r.id]).length}건 한 번에 인쇄·PDF</button>
         <span className="muted">아래 신청서마다 체크해서 골라주세요</span>
       </div>
-      {visibleRequests.map(r=><div className="card" key={r.id}>
+      {shownRequests.map(r=><div className="card" key={r.id}>
         <label style={{display:"inline-flex",gap:6,alignItems:"center",marginRight:8}}>
           <input type="checkbox" style={{width:"auto"}} checked={!!printSelected[r.id]}
             onChange={e=>setPrintSelected({...printSelected,[r.id]:e.target.checked})} />인쇄 선택</label>
