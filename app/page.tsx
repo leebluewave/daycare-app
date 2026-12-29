@@ -629,7 +629,7 @@ export default function Home() {
         {LEAVE_TYPES.map(t=><button key={t} onClick={()=>openForm(t, todayStr())}>{TYPE_LABEL[t]}</button>)}
       </div><p className="muted">인쇄 창에서 머리글/바닥글 체크를 해제해주세요.</p></div>
       <div className="row" style={{alignItems:"center"}}>
-        {([["all","전체"],["leave","휴가만"],["trip","출장만"]] as const).map(([k,label]) =>
+        {([["all","전체"],["leave","휴가"],["trip","출장"]] as const).map(([k,label]) =>
           <button key={k} className={reqFilter===k?"primary":""} onClick={()=>setReqFilter(k)}>{label}</button>)}
         <input type="month" style={{width:170}} value={reqMonth}
           onChange={e=>setReqMonth(e.target.value)} />
@@ -640,7 +640,8 @@ export default function Home() {
         <button className="primary" disabled={!shownRequests.some(r=>printSelected[r.id])}
           onClick={printSelectedRequests}>
           선택한 신청서 {shownRequests.filter(r=>printSelected[r.id]).length}건 한 번에 인쇄·PDF</button>
-        <span className="muted">아래 신청서마다 체크해서 골라주세요</span>
+        <button onClick={()=>setPrintSelected(Object.fromEntries(shownRequests.map(r=>[r.id,true])))}>전체 선택</button>
+        <button onClick={()=>setPrintSelected({})}>선택 해제</button>
       </div>
       {shownRequests.map(r=><div className="card" key={r.id}>
         <label style={{display:"inline-flex",gap:6,alignItems:"center",marginRight:8}}>
