@@ -677,3 +677,8 @@ table.payroll-form-detail{font-size:calc(var(--payroll-detail-font,12)*1px)}
   table.payroll-form-detail td.payroll-detail-cell{height:98mm}
   table.payroll-form-calc td{height:24px}
 }
+
+/* 출장여비명세서: 원래 양식처럼 표가 종이 폭을 꽉 채우고 칸이 안 눌리게 */
+.form-page.expense-page table.form-table { width: 100%; table-layout: fixed; font-size: 12.5px; }
+.form-page.expense-page table.form-table th,
+.form-page.expense-page table.form-table td { padding: 8px 5px; height: 44px; word-break: keep-all; }

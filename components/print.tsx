@@ -371,7 +371,7 @@ export function TripExpenseSheet({ emp, reqs }: any) {
   }, 0);
   const empty = Math.max(0, 10 - sorted.length);
   const num = (n: number) => n ? n.toLocaleString() : "-";
-  return <div className="form-page">
+  return <div className="form-page expense-page">
     <h1 className="form-title" style={{ letterSpacing: 14, textAlign: "center" }}>출 장 여 비 명 세 서</h1>
     <table className="sheet form-table"><colgroup>
       <col style={{ width: "7%" }} /><col style={{ width: "34%" }} /><col style={{ width: "11%" }} />
@@ -385,7 +385,7 @@ export function TripExpenseSheet({ emp, reqs }: any) {
       {sorted.map((r: any) => { const t = r.trip || {}; const c = t.calc || {};
         const days = Math.max(1, Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 86400000) + 1);
         return <tr key={r.id}>
-          <td>{md(r.start_date)}{r.end_date !== r.start_date ? `~${md(r.end_date)}` : ""}</td>
+          <td style={{ whiteSpace: "nowrap" }}>{md(r.start_date)}{r.end_date !== r.start_date ? <><br />~{md(r.end_date)}</> : ""}</td>
           <td>{r.reason}{t.destination ? <><br />({t.destination})</> : ""}</td>
           <td>{num(c.daily || 0)}</td><td>{num(c.meal || 0)}</td><td>{num(c.lodging || 0)}</td>
           <td>{t.transportMode === "car" ? "자가" : "대중교통"}</td>
