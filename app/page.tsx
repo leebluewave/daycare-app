@@ -640,7 +640,11 @@ export default function Home() {
         <button className="primary" disabled={!shownRequests.some(r=>printSelected[r.id])}
           onClick={printSelectedRequests}>
           선택한 신청서 {shownRequests.filter(r=>printSelected[r.id]).length}건 한 번에 인쇄·PDF</button>
-        <button onClick={()=>setPrintSelected(Object.fromEntries(shownRequests.map(r=>[r.id,true])))}>전체 선택</button>
+        <button onClick={()=>{ setPrintSelected(Object.fromEntries(shownRequests.map(r=>[r.id,true])));
+          setPrintNode(<div className="batch-print">{shownRequests.slice()
+            .sort((a,b)=>a.start_date.localeCompare(b.start_date))
+            .map(r=><Fragment key={r.id}>{requestFormNode(r)}</Fragment>)}</div>); }}>
+          전체 선택해서 한 번에 인쇄</button>
         <button onClick={()=>setPrintSelected({})}>선택 해제</button>
       </div>
       {shownRequests.map(r=><div className="card" key={r.id}>
