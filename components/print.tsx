@@ -13,12 +13,12 @@ const peach = { background: "#f6c39a"} as const; // 운영일지 라벨 (살구)
 const peachLight = { background: "#fbe0cb"} as const;
 const grayBand = { background: "#eeeeee"} as const; // 출장신청서 띠 (기준 양식 연회색)
 
-export function Approval({ emp, approver, approved, label = "담당", headStyle, nameText, compact}: any) {
+export function Approval({ emp, approver, approved, label = "담당", headStyle, nameText, compact, hideApproverStamp}: any) {
 return <table className={`sheet approval${compact? " approval-sm": ""}`}><colgroup><col style={{ width: 26 }} /><col /><col /></colgroup><tbody>
 <tr><th rowSpan={2} style={headStyle}>결<br/>재</th>
 <th style={headStyle}>{label}</th><th style={headStyle}>원장</th></tr>
 <tr><td className="approval-cell">{nameText? (emp?.name || ""): <Stamp emp={emp} small />}</td>
-<td className="approval-cell">{approved? <Stamp emp={approver} small />: ""}</td></tr>
+<td className="approval-cell">{approved && !hideApproverStamp? <Stamp emp={approver} small />: ""}</td></tr>
 </tbody></table>;
 }
 const fmtDate = (d?: string) => {
@@ -71,7 +71,7 @@ const amounts: [string, number][] = [["교통비", c.transport || 0], ["일비",
 return <div className="form-page trip-page">
 <div className="form-head trip-head">
 <h1 className="form-title trip-title">개인출장신청 및 여비정산신청서</h1>
-<Approval emp={emp} approver={approver} approved={req.status === "approved"} label="담당자" nameText />
+<Approval emp={emp} approver={approver} approved={req.status === "approved"} label="담당자" nameText hideApproverStamp />
 </div>
 <table className="sheet form-table trip-table"><colgroup>
 <col style={{ width: "9.2%"}} /><col style={{ width: "10.5%"}} /><col style={{ width: "7.1%"}} />
