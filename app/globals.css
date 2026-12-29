@@ -236,7 +236,7 @@ table.trip-table .trip-r-band td, table.trip-table .trip-r-band th { font-size: 
 table.trip-table .trip-r-band th { font-weight: 700; }
 table.trip-table .trip-r-head th { padding: 8px 4px; }
 table.trip-table .trip-vlabel { line-height: 2.1; font-size: 14px; }
-table.trip-table .trip-content { padding: 10px 12px; line-height: 1.55; }
+table.trip-table .trip-content { padding: 10px 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
 table.trip-table .trip-foot { padding: 24px 26px 18px !important; line-height: 1.9; vertical-align: top; }
 table.trip-table .trip-foot-date { margin-top: 34px; }
 table.trip-table .trip-foot .sign-line { margin-top: 6px; }
