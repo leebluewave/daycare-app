@@ -374,14 +374,14 @@ export function TripExpenseSheet({ emp, reqs }: any) {
   return <div className="form-page">
     <h1 className="form-title" style={{ letterSpacing: 14, textAlign: "center" }}>출 장 여 비 명 세 서</h1>
     <table className="sheet form-table"><colgroup>
-      <col style={{ width: "9%" }} /><col style={{ width: "34%" }} /><col style={{ width: "10%" }} />
-      <col style={{ width: "8%" }} /><col style={{ width: "9%" }} /><col style={{ width: "7%" }} />
-      <col style={{ width: "9%" }} /><col style={{ width: "10%" }} /><col style={{ width: "6%" }} />
-      <col style={{ width: "8%" }} /></colgroup><tbody>
-      <tr><th rowSpan={2}>월일</th><th rowSpan={2}>출장명<br />(장소)</th><th rowSpan={2}>일비</th>
+      <col style={{ width: "7%" }} /><col style={{ width: "34%" }} /><col style={{ width: "11%" }} />
+      <col style={{ width: "7%" }} /><col style={{ width: "7%" }} /><col style={{ width: "7%" }} />
+      <col style={{ width: "9%" }} /><col style={{ width: "9%" }} /><col style={{ width: "4%" }} />
+      <col style={{ width: "5%" }} /></colgroup><tbody>
+      <tr style={{ background: "#e2efda" }}><th rowSpan={2}>월일</th><th rowSpan={2}>출장명<br />(장소)</th><th rowSpan={2}>일비</th>
         <th rowSpan={2}>식비</th><th rowSpan={2}>숙박비</th><th colSpan={3}>거리와 요금</th>
         <th rowSpan={2}>일수</th><th rowSpan={2}>비고</th></tr>
-      <tr><th>종별</th><th>거리(km)</th><th>요금</th></tr>
+      <tr style={{ background: "#e2efda" }}><th>종별</th><th>거리(km)</th><th>요금</th></tr>
       {sorted.map((r: any) => { const t = r.trip || {}; const c = t.calc || {};
         const days = Math.max(1, Math.round((Date.parse(r.end_date) - Date.parse(r.start_date)) / 86400000) + 1);
         return <tr key={r.id}>
@@ -395,10 +395,10 @@ export function TripExpenseSheet({ emp, reqs }: any) {
       {Array.from({ length: empty }).map((_, i) =>
         <tr key={`e${i}`} style={{ height: 34 }}>{Array.from({ length: 10 }).map((__, j) =>
           <td key={j}></td>)}</tr>)}
-      <tr><td colSpan={2}>소 계</td><td>{num(sum("daily"))}</td><td>{num(sum("meal"))}</td>
+      <tr style={{ background: "#e2efda" }}><td colSpan={2}>소 계</td><td>{num(sum("daily"))}</td><td>{num(sum("meal"))}</td>
         <td>{num(sum("lodging"))}</td><td colSpan={2}></td><td>{num(sum("transport"))}</td>
         <td>{totalDays}</td><td></td></tr>
-      <tr><td colSpan={2}>합 계</td><td colSpan={8} style={{ textAlign: "right", paddingRight: 12 }}>
+      <tr style={{ background: "#e2efda" }}><td colSpan={2}>합 계</td><td colSpan={8} style={{ textAlign: "right", paddingRight: 12 }}>
         <b>{sum("total").toLocaleString()}</b></td></tr>
       <tr><td colSpan={7}>청구금액이외에는포기함.</td>
         <td colSpan={3}>{emp?.name} (인)</td></tr>
