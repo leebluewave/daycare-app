@@ -682,3 +682,4 @@ table.payroll-form-detail{font-size:calc(var(--payroll-detail-font,12)*1px)}
 .form-page.expense-page table.form-table { width: 100%; table-layout: fixed; font-size: 12.5px; }
 .form-page.expense-page table.form-table th,
 .form-page.expense-page table.form-table td { padding: 5px; height: 30px; word-break: keep-all; }
+@media print { .form-page.expense-page > table.sheet { flex: none; } }
