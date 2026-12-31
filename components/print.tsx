@@ -248,13 +248,14 @@ if (sub!== "계") return effectiveClass(day(d), sub, settings, d)[k];
 const vals = classes.map(c => effectiveClass(day(d), c, settings, d)[k]).filter((v: any) => v!== undefined && v!== "" && v!== null);
 return vals.length? vals.reduce((s: number, v: any) => s + (Number(v) || 0), 0): "";
 };
-const weekNo = Math.ceil(Number(days[0].slice(8)) / 7);
+const thu = days[3]; // 목요일이 든 달 기준으로 몇째 주인지 센다 (12/28 주는 12월 5주)
+const weekNo = Math.ceil(Number(thu.slice(8)) / 7);
 const dutyCell = (d: string, emp: any, showIn: boolean) =>
 <td key={d} colSpan={subCols.length} className="duty-cell">{emp? <>{emp.name} <Stamp emp={emp} small /></>: showIn? "(인)": ""}</td>;
 return <div className="form-page op-week">
 <div className="form-head">
 <h1 className="form-title" style={{ fontSize: 21, marginLeft: "12%"}}>
-어린이집 운영일지　({md(days[0])} ~ {md(days[5])})　{Number(days[0].slice(5, 7))}월 {weekNo}주</h1>
+어린이집 운영일지　({md(days[0])} ~ {md(days[5])})　{Number(thu.slice(5, 7))}월 {weekNo}주</h1>
 <Approval emp={operationManager(settings, employees)} approver={approval?.approver} approved={approval?.status === "approved"} label="담당" headStyle={peach} />
 </div>
 <table className="sheet op-table"><colgroup>
