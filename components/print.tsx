@@ -292,11 +292,11 @@ return <div className="form-page op-week">
 {days.map(d => <td key={d} colSpan={subCols.length} className="l top">{day(d).parents || ""}</td>)}</tr>
 <tr className="op-tall"><th colSpan={2} style={peach}>방문자</th>
 {days.map(d => <td key={d} colSpan={subCols.length} className="l top">{day(d).visitors || ""}</td>)}</tr>
-<tr><th rowSpan={5} style={{...peach, width: "3.5%"}}>당<br />직</th>
+<tr><th rowSpan={4} style={{...peach, width: "3.5%"}}>당<br />직</th>
 <th style={peach}>오전</th>
 {days.map((d, i) => dutyCell(d, dutyOf(d, "morning")[0], i < 5))}</tr>
-{[0, 1, 2, 3].map(r =>
-<tr key={r}>{r === 0 && <th rowSpan={4} style={peach}>오후</th>}
+{[0, 1, 2].map(r =>
+<tr key={r}>{r === 0 && <th rowSpan={3} style={peach}>오후</th>}
 {days.map((d, i) => dutyCell(d, dutyOf(d, "afternoon")[r], i < 5))}</tr>)}
 </tbody></table>
 <p className="op-source">미세먼지·초미세먼지 출처: {data.dustSource || "한국환경공단 에어코리아"}</p>
@@ -349,10 +349,10 @@ return <div className="form-page op-day">
 <td colSpan={5} className="l top">{day.parents || ""}</td></tr>
 <tr className="op-tall"><th style={peach}>방문자</th>
 <td colSpan={5} className="l top">{day.visitors || ""}</td></tr>
-<tr><th rowSpan={5} style={peach}>당직</th>
+<tr><th rowSpan={4} style={peach}>당직</th>
 <td colSpan={5} className="duty-cell">오전　{dutyOf("morning")[0]
 ? <>{dutyOf("morning")[0].name} <Stamp emp={dutyOf("morning")[0]} small /></>: "(인)"}</td></tr>
-{[0, 1, 2, 3].map(r =>
+{Array.from({ length: Math.max(3, afternoon.length) }, (_, r) => r).map(r =>
 <tr key={r}><td colSpan={5} className="duty-cell">{r === 0? "오후　": "　　　"}
 {afternoon[r]? <>{afternoon[r].name} <Stamp emp={afternoon[r]} small /></>: "(인)"}</td></tr>)}
 </tbody></table>
