@@ -121,11 +121,14 @@ function seedData(month: string): SchedData {
   return data;
 }
 export function weeksOfMonth(month: string): string[] {
-  const [y, m] = month.split("-").map(Number);
-  const first = `${month}-01`;
-  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0,10);
+  // 운영일지와 같은 기준: 목요일이 든 달의 주로 센다.
+  // 예) 2026-12-28 주는 목요일이 12/31이라 12월 5주이고, 2027년 1월 근무표에는 넣지 않는다.
   const weeks: string[] = [];
-  for (let w = mondayOf(first); w <= mondayOf(last); w = addDays(w, 7)) weeks.push(w);
+  for (let w = mondayOf(`${month}-01`); ; w = addDays(w, 7)) {
+    const thuMonth = addDays(w, 3).slice(0, 7);
+    if (thuMonth > month) break;
+    if (thuMonth === month) weeks.push(w);
+  }
   return weeks;
 }
 const fmtDate = (d: string) => `${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`;
